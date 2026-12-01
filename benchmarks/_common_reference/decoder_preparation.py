@@ -8,7 +8,10 @@ from ldpc import BpOsdDecoder
 import stim
 from typing import Protocol
 
+from collections.abc import Callable
+
 from src.models.hardware import HardwareModel
+from src.circuits.circuit import QECCircuit
 
 class Decoder(Protocol):
     def decode(self, syndrome: np.ndarray) -> stim.PauliString:
@@ -73,3 +76,16 @@ class BeliefPropOrdStat(Decoder): # minimum-weight lookup for low-weight syndrom
                     syndrome = (z @ ex + x @ ez) % 2
                     lookup.setdefault(syndrome.astype(np.uint8).tobytes(), (ex, ez))
         return lookup
+
+
+def prepare_bp_osd_decoder() -> Decoder:
+    return None
+
+def prepare_tesseract_decoder() -> Decoder:
+    return None
+    
+
+_PREPARE_DECODER : dict[str, Callable[[HardwareModel, QECCircuit, stim.Circuit], Decoder]] = {
+    "BeliefPropOrdStat": prepare_bp_osd_decoder,
+    "Tesseract": prepare_tesseract_decoder,
+}

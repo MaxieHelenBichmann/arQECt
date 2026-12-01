@@ -10,7 +10,6 @@ import yaml
 
 from src.circuits.circuit import QECCircuit, CircuitFunction
 from src.models.hardware import HardwareModel
-from benchmarks._common_reference.decoder_preparation import BeliefPropOrdStat
 
 from benchmarks._common_reference.ft_mc_analysis import _RUN_MONTE_CARLO
 from benchmarks._common_reference.ft_dem_analysis import _RUN_DETECTOR_ERROR_MODEL
@@ -18,6 +17,7 @@ from benchmarks._common_reference.circuit_preparation import _PREPARE_CIRCUIT
 from benchmarks._common_reference.architecture_preparation import _PREPARE_HARDWARE
 from benchmarks._common_reference.abstract_execution import _RUN_ABSTRACTION
 from benchmarks._common_reference.ft_abstract_analysis import _RUN_ABSTRACT_ANALYSIS
+from benchmarks._common_reference.decoder_preparation import Decoder, _PREPARE_DECODER
 
 def collect(functions: list[CircuitFunction], circuit_dir: Path, config_dir: Path, results_dir: Path, max_qubits: int, max_shots: int, batch_size: int, max_rel_ci: float, max_rel_tail: float, max_fault_sets: int) -> None:
     # collect different circuits (with their task group folder)
@@ -55,15 +55,18 @@ def collect(functions: list[CircuitFunction], circuit_dir: Path, config_dir: Pat
             qec_circuit = _PREPARE_CIRCUIT[function](circuit_file, circuit)
 
             for config in configs:
-                raw_file = results_dir / "raw" / function.lower() / f"{config['name']}__{circuit_name}.csv"
-                if raw_file.exists():
-                    print(f"[{function}] Skipping {circuit_name} on {config['name']}: raw result already exists")
+                decoders = {}
+                for decoder_name, prepare_decoder in _PREPARE_DECODER.items():
+                    raw_file = results_dir / "raw" / function.lower() / f"{config['name']}__{circuit_name}__{decoder_name}.csv"
+                    if raw_file.exists():
+                        print(f"[{function}] Skipping {circuit_name} on {config['name']} with {decoder_name}: raw result already exists")
+                    else:
+                        decoders[decoder_name] = prepare_decoder
+                if not decoders:
                     continue
 
                 abstract_hardware, _ = _PREPARE_HARDWARE[config["platform"]](parameters=config["architecture"], num_qubits=circuit.num_qubits)
                 _, _, noisy_circuit = _RUN_ABSTRACTION[config["platform"]](hardware=abstract_hardware, circuit=circuit)
-
-                decoder = BeliefPropOrdStat(abstract_hardware, qec_circuit.stabilizers)
 
                 # encoders: analyze the real noisy circuit (noisy input) and a version without noise on the input qubits before their first gate (clean input)
                 variants = {function: noisy_circuit}
@@ -90,16 +93,21 @@ def collect(functions: list[CircuitFunction], circuit_dir: Path, config_dir: Pat
                     print(f"[{variant}] Running abstract analysis (proxy) of noisy {circuit_name} on {config["name"]}...")
                     proxy_metrics = _RUN_ABSTRACT_ANALYSIS[function](circuit_data=qec_circuit, noisy_circuit=variant_circuit, max_fault_sets=max_fault_sets)
 
-                    print(f"[{variant}] Running monte carlo analysis of noisy {circuit_name} on {config["name"]}...")
-                    mc_metrics = _RUN_MONTE_CARLO[function](circuit_data=qec_circuit, noisy_circuit=variant_circuit, decoder=decoder, max_shots=max_shots, batch_size=batch_size, max_rel_ci=max_rel_ci)
+                    # the decoder can depend on the hardware (noise model), the code (stabilizers, logicals) and the noisy circuit (detector error model)
+                    for decoder_name, prepare_decoder in decoders.items():
+                        print(f"[{variant}] Preparing {decoder_name} decoder for noisy {circuit_name} on {config["name"]}...")
+                        decoder = prepare_decoder(hardware=abstract_hardware, circuit_data=qec_circuit, noisy_circuit=variant_circuit)
 
-                    print(f"[{variant}] Running detector error model analysis of noisy {circuit_name} on {config["name"]}...")
-                    dem_metrics = _RUN_DETECTOR_ERROR_MODEL[function](circuit_data=qec_circuit, noisy_circuit=variant_circuit, decoder=decoder, max_rel_tail=max_rel_tail, max_fault_sets=max_fault_sets)
+                        print(f"[{variant}] Running monte carlo analysis of noisy {circuit_name} on {config["name"]} with {decoder_name}...")
+                        mc_metrics = _RUN_MONTE_CARLO[function](circuit_data=qec_circuit, noisy_circuit=variant_circuit, decoder=decoder, max_shots=max_shots, batch_size=batch_size, max_rel_ci=max_rel_ci)
 
-                    save_raw_results(results_dir / "raw" / variant.lower() / f"{config['name']}__{circuit_name}.csv", circuit_file, qec_circuit, variant, config, max_shots, batch_size, max_rel_ci, max_rel_tail, max_fault_sets, mc_metrics, dem_metrics, proxy_metrics)
+                        print(f"[{variant}] Running detector error model analysis of noisy {circuit_name} on {config["name"]} with {decoder_name}...")
+                        dem_metrics = _RUN_DETECTOR_ERROR_MODEL[function](circuit_data=qec_circuit, noisy_circuit=variant_circuit, decoder=decoder, max_rel_tail=max_rel_tail, max_fault_sets=max_fault_sets)
+
+                        save_raw_results(results_dir / "raw" / variant.lower() / f"{config['name']}__{circuit_name}__{decoder_name}.csv", circuit_file, qec_circuit, variant, config, decoder_name, max_shots, batch_size, max_rel_ci, max_rel_tail, max_fault_sets, mc_metrics, dem_metrics, proxy_metrics)
 
 
-def save_raw_results(file: Path, circuit_file: Path, circuit: QECCircuit, function: str, hw_config: dict,
+def save_raw_results(file: Path, circuit_file: Path, circuit: QECCircuit, function: str, hw_config: dict, decoder: str,
                      max_shots: int, batch_size: int, max_rel_ci: float, max_rel_tail: float, max_fault_sets: int, mc_metrics: dict, dem_metrics: dict, proxy_metrics: dict) -> None:
     if not circuit.verification: # nothing to reject: rejection rate trivially 0 for all methods, not saved
         mc_metrics = {k: v for k, v in mc_metrics.items() if not k.startswith("rejection_rate")}
@@ -121,6 +129,7 @@ def save_raw_results(file: Path, circuit_file: Path, circuit: QECCircuit, functi
         "config": hw_config["name"],
         "platform": hw_config["platform"],
         # analyses
+        "decoder": decoder, # decoder used by MC and DEM (the proxy assumes an ideal decoder)
         "max_shots": max_shots,
         "batch_size": batch_size,
         "max_rel_ci": max_rel_ci,
