@@ -18,7 +18,6 @@ from src.analysis.robustness.state_prep import StatePreparationCircuitAnalyzer
 from src.analysis.robustness.syndrome_extract import SyndromeExtractionAnalyzer
 from dataclasses import dataclass
 from src.circuits.circuit import QECCircuit
-from src.analysis.robustness._decoder import BeliefPropOrdStat
 
 if TYPE_CHECKING:
     from src.models.hardware import HardwareModel
@@ -65,8 +64,6 @@ class CircuitAnalyzer:
                 compilation_cost.update(result["compilation"])
                 runtime_cost.update(result["runtime"])
 
-
-            decoder = BeliefPropOrdStat(self.hardware, circuit.stabilizers)
 
             match circuit.function:
                 case "StatePrep": 

@@ -15,7 +15,7 @@ from src.analysis.robustness.syndrome_extract import SyndromeExtractionAnalyzer
 import numpy as np
 
 from src.models.hardware import HardwareModel
-from src.analysis.robustness._decoder import Decoder
+from benchmarks._common_reference.decoder_preparation import Decoder
 
 def run_dem_analysis_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, decoder: Decoder, max_rel_tail: float, max_fault_sets: int) -> dict:
     result : dict[str, object] = {}

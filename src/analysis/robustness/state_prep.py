@@ -41,7 +41,6 @@ from math import comb
 import stim
 import numpy as np
 
-from src.analysis.robustness._decoder import Decoder
 
 from collections import defaultdict
 

@@ -15,10 +15,9 @@ from src.analysis.robustness.syndrome_extract import SyndromeExtractionAnalyzer
 import numpy as np
 
 from src.models.hardware import HardwareModel
-from src.analysis.robustness._decoder import Decoder
 
 
-def run_abstract_analysis_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, decoder: Decoder, max_rel_tail: float, max_fault_sets: int) -> dict:
+def run_abstract_analysis_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, max_fault_sets: int) -> dict:
     analyzer = StatePreparationCircuitAnalyzer(
         noisy_circuit,
         stabilizers=circuit_data.stabilizers,
@@ -33,7 +32,7 @@ def run_abstract_analysis_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circu
     result["wall_clock_s"] = t
     return result
 
-def run_abstract_analysis_en(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, decoder: Decoder, max_rel_tail: float, max_fault_sets: int) -> dict:
+def run_abstract_analysis_en(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, max_fault_sets: int) -> dict:
     analyzer = EncoderCircuitAnalyzer(
             noisy_circuit,
             stabilizers=circuit_data.stabilizers,
@@ -47,7 +46,7 @@ def run_abstract_analysis_en(circuit_data: QECCircuit, noisy_circuit: stim.Circu
     result["wall_clock_s"] = t
     return result
 
-def run_abstract_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, decoder: Decoder, max_rel_tail: float, max_fault_sets: int) -> dict:
+def run_abstract_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, max_fault_sets: int) -> dict:
     analyzer = SyndromeExtractionAnalyzer(
                 noisy_circuit,
                 stabilizers=circuit_data.stabilizers,
@@ -64,7 +63,7 @@ def run_abstract_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circu
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_RUN_ABSTRACT_ANALYSIS : dict[CircuitFunction, Callable[[QECCircuit, stim.Circuit, Decoder, float, int], dict]] = {
+_RUN_ABSTRACT_ANALYSIS : dict[CircuitFunction, Callable[[QECCircuit, stim.Circuit, int], dict]] = {
     "StatePrep": run_abstract_analysis_sp,
     "Encoding": run_abstract_analysis_en,
     "Syndrome": run_abstract_analysis_se

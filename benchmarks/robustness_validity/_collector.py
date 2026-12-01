@@ -10,7 +10,7 @@ import yaml
 
 from src.circuits.circuit import QECCircuit, CircuitFunction
 from src.models.hardware import HardwareModel
-from src.analysis.robustness._decoder import BeliefPropOrdStat
+from benchmarks._common_reference.decoder_preparation import BeliefPropOrdStat
 
 from benchmarks._common_reference.ft_mc_analysis import _RUN_MONTE_CARLO
 from benchmarks._common_reference.ft_dem_analysis import _RUN_DETECTOR_ERROR_MODEL
@@ -88,7 +88,7 @@ def collect(functions: list[CircuitFunction], circuit_dir: Path, config_dir: Pat
 
                 for variant, variant_circuit in variants.items():
                     print(f"[{variant}] Running abstract analysis (proxy) of noisy {circuit_name} on {config["name"]}...")
-                    proxy_metrics = _RUN_ABSTRACT_ANALYSIS[function](circuit_data=qec_circuit, noisy_circuit=variant_circuit, decoder=decoder, max_rel_tail=max_rel_tail, max_fault_sets=max_fault_sets)
+                    proxy_metrics = _RUN_ABSTRACT_ANALYSIS[function](circuit_data=qec_circuit, noisy_circuit=variant_circuit, max_fault_sets=max_fault_sets)
 
                     print(f"[{variant}] Running monte carlo analysis of noisy {circuit_name} on {config["name"]}...")
                     mc_metrics = _RUN_MONTE_CARLO[function](circuit_data=qec_circuit, noisy_circuit=variant_circuit, decoder=decoder, max_shots=max_shots, batch_size=batch_size, max_rel_ci=max_rel_ci)
