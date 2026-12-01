@@ -43,6 +43,8 @@ import numpy as np
 
 from src.analysis.robustness._decoder import Decoder
 
+from collections import defaultdict
+
 from src.analysis import MetricExtractor
 from src.circuits.circuit import QuantumState
 
@@ -50,7 +52,7 @@ if TYPE_CHECKING:
     from src.models.hardware import HardwareModel
 
 class StatePreparationCircuitAnalyzer(MetricExtractor):
-    def __init__(self, noisy_circuit: stim.Circuit, stabilizers: list[stim.PauliString], logical_operators: list[tuple[stim.PauliString, stim.PauliString]], max_fault_sets: int, max_rel_tail: int, decoder: Decoder, accept_if: dict[int, int] | None = None, state: QuantumState | None = None):
+    def __init__(self, noisy_circuit: stim.Circuit, stabilizers: list[stim.PauliString], logical_operators: list[tuple[stim.PauliString, stim.PauliString]], max_fault_sets: int, accept_if: dict[int, int] | None = None, state: QuantumState | None = None):
         self.noisy_circuit = noisy_circuit
         self.stabilizers = stabilizers
         match state:
@@ -65,14 +67,11 @@ class StatePreparationCircuitAnalyzer(MetricExtractor):
             case _:
                 raise ValueError("A state preparation circuit needs to specify which logical state it prepares.")
         self.max_fault_sets = max_fault_sets
-        self.max_rel_tail = max_rel_tail
         self.accept_if = {} if accept_if is None else accept_if
-        self.decoder = decoder
 
     def analyze(self) -> dict[str, object]:
         result : dict[str, object] = {}
 
-        # run experiment with multiple shots
         experiment = self.noisy_circuit.copy()
         m0 = experiment.num_measurements
 
@@ -97,7 +96,7 @@ class StatePreparationCircuitAnalyzer(MetricExtractor):
         # --> detector/observable flips <--> wrong syndrome bits | wrong logical measurement outcomes | verification rejections
         dem = experiment.detector_error_model(approximate_disjoint_errors=True)
     
-        error_mechanisms = []  # (probability of mechanism, flip mask of mechanism): bit i = detector D_i, bit g + v + i = observable L_i
+        error_mechanisms = []  # (probability of mechanism, flip mask of mechanism): bit i = detector D_i, bit g + v + i = observable L_i --> [ logicals | verification | syndrome ] : int
         for inst in dem.flattened():
             if inst.type == "error":
                 mask = 0
@@ -108,38 +107,64 @@ class StatePreparationCircuitAnalyzer(MetricExtractor):
                         mask ^= 1 << (g + v + t.val)
                 error_mechanisms.append((inst.args_copy()[0], mask))
 
-        # truncate: only consider fault sets S with at most max_weight fired error mechanisms 
-        #            ! dynamic max_weight: consider next weight until the not enumerated probability mass (tail) is at most ( max_rel_tail * the smallest measured rate ) instead of a constant (better, because *scaling* uncertainty of LER),
-        #                                  or the next weight has more than max_fault_sets fault sets
-        # --> probability of that exact fault set: P(S) = prod_{i not in S} (1 - p_i) * prod_{i in S} (p_i) = P(no fault at all, aka no mechanism fires) * prod_{i in S} p_i / (1 - p_i)
+
+        # LER proxy: syndrome ambiguity analysis + first-order truncation of enumerated faults
+        # ---> analysis on the basis of maximum-likelihood logical decoding : 
+        #       - group fault configs by syndrome and logical observable flip pattern (logical error class)
+        #       - aggregate probability mass of each logical error class for each syndrome
+        #       - assume optimal decoder, picking most probable logical error class for syndrome (-> probability of all other logicals = unavoidable logical failure mass)
+        # ---> truncation: only consider fault sets S with at most max_weight fired error mechanisms 
+        #            ! dynamic max_weight: used to capture first-order logical errors (important if a circuit ft)
+        #             probability of that exact fault set: P(S) = prod_{i not in S} (1 - p_i) * prod_{i in S} (p_i) = P(no fault at all, aka no mechanism fires) * prod_{i in S} p_i / (1 - p_i)
         no_fault = np.prod([1 - p for p, _ in error_mechanisms])
-        outcomes = {} # cache: flip mask of fault set -> (physical state accepted by verification, syndrome correction failed because introduced log. operation)
+        error_mechanisms = [(p / (1 - p), mask) for p, mask in error_mechanisms]
+        outcomes = defaultdict(lambda: defaultdict(float)) # syndrome -> logical class -> accumulated probability
+
         total, accepted, failed = 0.0, 0.0, 0.0
 
+        syndrome_mask = (1 << g) - 1
+        verification_mask = (1 << v) - 1
+
         max_weight = -1
-        while max_weight == -1 or (1 - total > self.max_rel_tail * (min(failed, total - accepted) if v else failed) and 0 < comb(len(error_mechanisms), max_weight + 1) <= self.max_fault_sets):
-            max_weight += 1
-            for faults in combinations(range(len(error_mechanisms)), max_weight):
+
+        e = len(error_mechanisms)
+
+        for weight in range(e + 1):
+            if comb(e, weight) > self.max_fault_sets:
+                break
+
+            max_weight = weight
+            
+            for faults in combinations(range(e), weight):
                 prob, mask = no_fault, 0
                 for i in faults:
-                    p, m = error_mechanisms[i]
-                    prob *= p / (1 - p)
+                    odds, m = error_mechanisms[i]
+                    prob *= odds
                     mask ^= m
 
-                if mask not in outcomes:
-                    correction = self.decoder.decode(np.array([(mask >> j) & 1 for j in range(g)], dtype=np.uint8))
-                    outcomes[mask] = (
-                        (mask >> g) % (1 << v) == 0,
-                        any(((mask >> (g + v + k)) & 1) ^ (not correction.commutes(op)) for k, op in enumerate(self.target_logicals))
-                    )
-
-                acc, fail = outcomes[mask]
                 total += prob
-                accepted += prob * acc
-                failed += prob * (acc and fail)
+
+                # discard rejected configurations
+                if (mask >> g) & verification_mask:
+                    continue
+
+                accepted += prob
+
+                syndrome = mask & syndrome_mask
+                logical = mask >> (g + v)
+
+                # aggregate the logical class probability
+                outcomes[syndrome][logical] += prob
+
+            # optimal logical failure mass
+            failed = sum(sum(classes.values()) - max(classes.values()) for classes in outcomes.values())
+
+            if failed > 0: # leading failure order = max_weight
+                break
+
 
         # not enumerated probability mass (fault sets with > max_weight faults) --> can be accepted / rejected , failed / successful (unknown) --> worst/best case bounds
-        tail = 1 - total
+        tail = max(0.0, 1 - total)
 
         result["n_mechanisms"] = len(error_mechanisms)
         result["max_weight"] =  max_weight
@@ -149,6 +174,6 @@ class StatePreparationCircuitAnalyzer(MetricExtractor):
         result["rejection_rate_upper"] =  total - accepted + tail
         result["logical_error_rate"] =  failed / accepted if accepted else None
         result["logical_error_rate_lower"] =  failed / (accepted + tail) if accepted + tail else None
-        result["logical_error_rate_upper"] =  (failed + tail) / (accepted + tail) if accepted + tail else None
+        result["logical_error_rate_upper"] =  (failed + tail) / (accepted + tail) if accepted + tail else None # only under assumption of ideal decoder
     
         return result

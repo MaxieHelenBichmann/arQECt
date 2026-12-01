@@ -24,8 +24,6 @@ def run_abstract_analysis_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circu
         stabilizers=circuit_data.stabilizers,
         logical_operators=circuit_data.logical_operators,
         max_fault_sets=max_fault_sets,
-        max_rel_tail=max_rel_tail,
-        decoder=decoder,
         accept_if=circuit_data.verification,
         state=circuit_data.quantum_state,
     )
@@ -41,8 +39,6 @@ def run_abstract_analysis_en(circuit_data: QECCircuit, noisy_circuit: stim.Circu
             stabilizers=circuit_data.stabilizers,
             logical_operators=circuit_data.logical_operators,
             max_fault_sets=max_fault_sets,
-            max_rel_tail=max_rel_tail,
-            decoder=decoder,
             logical_qubits=circuit_data.logical_qubits
     )
     start = time.perf_counter()
@@ -57,8 +53,6 @@ def run_abstract_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circu
                 stabilizers=circuit_data.stabilizers,
                 logical_operators=circuit_data.logical_operators,
                 max_fault_sets=max_fault_sets,
-                max_rel_tail=max_rel_tail,
-                decoder=decoder,
                 syndrome_measurements=circuit_data.syndrome_measurements
     )
     start = time.perf_counter()
