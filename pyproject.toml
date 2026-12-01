@@ -17,6 +17,7 @@ dependencies = [
     "qiskit==2.6.2",
     "scipy==1.18.1",
     "stim==1.16.0",
+    "tesseract-decoder>=0.1.1.dev20261117025421",
 ]
 
 [dependency-groups]
