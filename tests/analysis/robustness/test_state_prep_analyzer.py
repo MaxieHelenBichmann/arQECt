@@ -3,7 +3,6 @@ import pathlib
 import pytest
 import stim
 
-from src.analysis.robustness._decoder import BeliefPropOrdStat
 from src.analysis.robustness.state_prep import StatePreparationCircuitAnalyzer
 from src.models.common import GateKind
 from src.models.hardware import SuperconductingQubitsModel
@@ -16,7 +15,6 @@ PREP = stim.Circuit.from_file(CODE_DIR / "zero_non_ft_preparation/steane-code--n
 FT_PREP = stim.Circuit.from_file(CODE_DIR / "zero_ft_preparation/steane-code--ft-zero-heuristic-heuristic.stim")
 DURATIONS: dict[GateKind, float] = {"SN": 1.0, "EN": 2.0, "MS": 5.0}
 MAX_FAULT_SETS = 1_000_000
-MAX_REL_TAIL = 0.01
 
 
 def hardware(noisy_circuit: stim.Circuit) -> SuperconductingQubitsModel:
@@ -28,7 +26,7 @@ def hardware(noisy_circuit: stim.Circuit) -> SuperconductingQubitsModel:
 
 def analyze(noisy_circuit: stim.Circuit, state="0", accept_if=None) -> dict[str, object]:
     hw = hardware(noisy_circuit)
-    return StatePreparationCircuitAnalyzer(hw.noisy_circuit, STABILIZERS, LOGICAL_OPERATORS, MAX_FAULT_SETS, MAX_REL_TAIL, BeliefPropOrdStat(hw, STABILIZERS), accept_if, state).analyze()
+    return StatePreparationCircuitAnalyzer(hw.noisy_circuit, STABILIZERS, LOGICAL_OPERATORS, MAX_FAULT_SETS, accept_if, state).analyze()
 
 
 def test_missing_state_raises():

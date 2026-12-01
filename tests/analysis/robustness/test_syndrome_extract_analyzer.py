@@ -3,7 +3,6 @@ import pathlib
 import pytest
 import stim
 
-from src.analysis.robustness._decoder import BeliefPropOrdStat
 from src.analysis.robustness.syndrome_extract import SyndromeExtractionAnalyzer
 from src.models.common import GateKind
 from src.models.hardware import SuperconductingQubitsModel
@@ -17,7 +16,6 @@ ALPHA = stim.Circuit.from_file(CODE_DIR / "syndrome_extraction/steane-code--alph
 N = 7  # data qubits 0..6, ancillas 7..12
 DURATIONS: dict[GateKind, float] = {"SN": 1.0, "EN": 2.0, "MS": 5.0}
 MAX_FAULT_SETS = 1_000_000
-MAX_REL_TAIL = 0.01
 
 
 def measured_stabilizers(circuit: stim.Circuit) -> list[stim.PauliString]:
@@ -33,19 +31,17 @@ def analyze(circuit: stim.Circuit, noisy_circuit: stim.Circuit | None = None, st
     stabilizers = measured_stabilizers(circuit) if stabilizers is None else stabilizers
     hw = SuperconductingQubitsModel(circuit.num_qubits, DURATIONS, {4: circuit.num_qubits}, {"H", "CX", "M", "R"})
     hw.noisy_circuit = circuit if noisy_circuit is None else noisy_circuit
-    decoder = BeliefPropOrdStat(hw, stabilizers)
-    return SyndromeExtractionAnalyzer(hw.noisy_circuit, stabilizers, LOGICAL_OPERATORS, MAX_FAULT_SETS, MAX_REL_TAIL, decoder, list(range(len(stabilizers)))).analyze()
+    return SyndromeExtractionAnalyzer(hw.noisy_circuit, stabilizers, LOGICAL_OPERATORS, MAX_FAULT_SETS, list(range(len(stabilizers)))).analyze()
 
 
 def test_missing_or_mismatching_syndrome_measurements_raise():
     hw = SuperconductingQubitsModel(13, DURATIONS, {4: 13}, {"H", "CX", "M", "R"})
     stabilizers = measured_stabilizers(ALPHA)
-    decoder = BeliefPropOrdStat(hw, stabilizers)
 
     with pytest.raises(ValueError):
-        SyndromeExtractionAnalyzer(hw.noisy_circuit, stabilizers, LOGICAL_OPERATORS, MAX_FAULT_SETS, MAX_REL_TAIL, decoder, None)
+        SyndromeExtractionAnalyzer(hw.noisy_circuit, stabilizers, LOGICAL_OPERATORS, MAX_FAULT_SETS, None)
     with pytest.raises(ValueError):
-        SyndromeExtractionAnalyzer(hw.noisy_circuit, stabilizers, LOGICAL_OPERATORS, MAX_FAULT_SETS, MAX_REL_TAIL, decoder, [0, 1, 2])
+        SyndromeExtractionAnalyzer(hw.noisy_circuit, stabilizers, LOGICAL_OPERATORS, MAX_FAULT_SETS, [0, 1, 2])
 
 
 def test_extracted_stabilizers_generate_the_code():

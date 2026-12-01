@@ -3,7 +3,6 @@ import pathlib
 import pytest
 import stim
 
-from src.analysis.robustness._decoder import BeliefPropOrdStat
 from src.analysis.robustness.encoder import EncoderCircuitAnalyzer
 from src.models.common import GateKind
 from src.models.hardware import SuperconductingQubitsModel
@@ -14,7 +13,6 @@ ENCODERS = sorted((CODE_DIR / "encoding").glob("*.stim"))
 STANDARD = stim.Circuit.from_file(CODE_DIR / "encoding/steane-code--standard-encoding.stim")
 DURATIONS: dict[GateKind, float] = {"SN": 1.0, "EN": 2.0, "MS": 5.0}
 MAX_FAULT_SETS = 1_000_000
-MAX_REL_TAIL = 0.01
 
 
 def logicals(circuit: stim.Circuit) -> tuple[list[int], list[tuple[stim.PauliString, stim.PauliString]]]:
@@ -29,18 +27,17 @@ def analyze(circuit: stim.Circuit, noisy_circuit: stim.Circuit | None = None) ->
     hw = SuperconductingQubitsModel(circuit.num_qubits, DURATIONS, {2: circuit.num_qubits}, {"H", "CX", "M", "R"})
     hw.noisy_circuit = circuit if noisy_circuit is None else noisy_circuit
     qubits, operators = logicals(circuit)
-    return EncoderCircuitAnalyzer(hw.noisy_circuit, STABILIZERS, operators, MAX_FAULT_SETS, MAX_REL_TAIL, BeliefPropOrdStat(hw, STABILIZERS), qubits).analyze()
+    return EncoderCircuitAnalyzer(hw.noisy_circuit, STABILIZERS, operators, MAX_FAULT_SETS, qubits).analyze()
 
 
 def test_missing_or_mismatching_logical_qubits_raise():
     hw = SuperconductingQubitsModel(7, DURATIONS, {2: 7}, {"H", "CX", "M", "R"})
     _, operators = logicals(STANDARD)
-    decoder = BeliefPropOrdStat(hw, STABILIZERS)
 
     with pytest.raises(ValueError):
-        EncoderCircuitAnalyzer(hw.noisy_circuit, STABILIZERS, operators, MAX_FAULT_SETS, MAX_REL_TAIL, decoder, None)
+        EncoderCircuitAnalyzer(hw.noisy_circuit, STABILIZERS, operators, MAX_FAULT_SETS, None)
     with pytest.raises(ValueError):
-        EncoderCircuitAnalyzer(hw.noisy_circuit, STABILIZERS, operators, MAX_FAULT_SETS, MAX_REL_TAIL, decoder, [0, 1])
+        EncoderCircuitAnalyzer(hw.noisy_circuit, STABILIZERS, operators, MAX_FAULT_SETS, [0, 1])
 
 
 @pytest.mark.parametrize("path", ENCODERS, ids=lambda p: p.stem)
