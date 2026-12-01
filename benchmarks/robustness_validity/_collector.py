@@ -1,4 +1,4 @@
-"""Collect analysis results (and run times) from the Detector-Error-Model-based approach and the Monte-Carlo-Sampling-based reference."""
+"""Collect analysis results (and run times) from the cheap proxy, the Detector-Error-Model-based approach and the Monte-Carlo-Sampling-based reference."""
 
 import csv
 import time
@@ -17,6 +17,7 @@ from benchmarks._common_reference.ft_dem_analysis import _RUN_DETECTOR_ERROR_MOD
 from benchmarks._common_reference.circuit_preparation import _PREPARE_CIRCUIT
 from benchmarks._common_reference.architecture_preparation import _PREPARE_HARDWARE
 from benchmarks._common_reference.abstract_execution import _RUN_ABSTRACTION
+from benchmarks._common_reference.ft_abstract_analysis import _RUN_ABSTRACT_ANALYSIS
 
 def collect(functions: list[CircuitFunction], circuit_dir: Path, config_dir: Path, results_dir: Path, max_qubits: int, max_shots: int, batch_size: int, max_rel_ci: float, max_rel_tail: float, max_fault_sets: int) -> None:
     # collect different circuits (with their task group folder)
@@ -86,20 +87,24 @@ def collect(functions: list[CircuitFunction], circuit_dir: Path, config_dir: Pat
                     variants["EncodingCleanInput"] = clean_input_circuit
 
                 for variant, variant_circuit in variants.items():
+                    print(f"[{variant}] Running abstract analysis (proxy) of noisy {circuit_name} on {config["name"]}...")
+                    proxy_metrics = _RUN_ABSTRACT_ANALYSIS[function](circuit_data=qec_circuit, noisy_circuit=variant_circuit, decoder=decoder, max_rel_tail=max_rel_tail, max_fault_sets=max_fault_sets)
+
                     print(f"[{variant}] Running monte carlo analysis of noisy {circuit_name} on {config["name"]}...")
                     mc_metrics = _RUN_MONTE_CARLO[function](circuit_data=qec_circuit, noisy_circuit=variant_circuit, decoder=decoder, max_shots=max_shots, batch_size=batch_size, max_rel_ci=max_rel_ci)
 
                     print(f"[{variant}] Running detector error model analysis of noisy {circuit_name} on {config["name"]}...")
                     dem_metrics = _RUN_DETECTOR_ERROR_MODEL[function](circuit_data=qec_circuit, noisy_circuit=variant_circuit, decoder=decoder, max_rel_tail=max_rel_tail, max_fault_sets=max_fault_sets)
 
-                    save_raw_results(results_dir / "raw" / variant.lower() / f"{config['name']}__{circuit_name}.csv", circuit_file, qec_circuit, variant, config, max_shots, batch_size, max_rel_ci, max_rel_tail, max_fault_sets, mc_metrics, dem_metrics)
+                    save_raw_results(results_dir / "raw" / variant.lower() / f"{config['name']}__{circuit_name}.csv", circuit_file, qec_circuit, variant, config, max_shots, batch_size, max_rel_ci, max_rel_tail, max_fault_sets, mc_metrics, dem_metrics, proxy_metrics)
 
 
 def save_raw_results(file: Path, circuit_file: Path, circuit: QECCircuit, function: str, hw_config: dict,
-                     max_shots: int, batch_size: int, max_rel_ci: float, max_rel_tail: float, max_fault_sets: int, mc_metrics: dict, dem_metrics: dict) -> None:
-    if not circuit.verification: # nothing to reject: rejection rate trivially 0 for both methods, not saved
+                     max_shots: int, batch_size: int, max_rel_ci: float, max_rel_tail: float, max_fault_sets: int, mc_metrics: dict, dem_metrics: dict, proxy_metrics: dict) -> None:
+    if not circuit.verification: # nothing to reject: rejection rate trivially 0 for all methods, not saved
         mc_metrics = {k: v for k, v in mc_metrics.items() if not k.startswith("rejection_rate")}
         dem_metrics = {k: v for k, v in dem_metrics.items() if not k.startswith("rejection_rate")}
+        proxy_metrics = {k: v for k, v in proxy_metrics.items() if not k.startswith("rejection_rate")}
 
     row = {
         # circuit
@@ -123,7 +128,7 @@ def save_raw_results(file: Path, circuit_file: Path, circuit: QECCircuit, functi
         "max_rel_tail": max_rel_tail,
         "max_fault_sets": max_fault_sets,
         "max_weight": dem_metrics["max_weight"], # dynamically reached truncation weight of the DEM
-        **{f"{method}_{metric}": metrics.get(metric) for method, metrics in [("mc", mc_metrics), ("dem", dem_metrics)]
+        **{f"{method}_{metric}": metrics.get(metric) for method, metrics in [("mc", mc_metrics), ("dem", dem_metrics), ("proxy", proxy_metrics)]
            for metric in ["logical_error_rate", "logical_error_rate_ci_lower", "logical_error_rate_ci_upper", "logical_error_rate_lower", "logical_error_rate_upper",
                           "rejection_rate", "rejection_rate_ci_lower", "rejection_rate_ci_upper", "rejection_rate_lower", "rejection_rate_upper",
                           "syndrome_error_rate", "syndrome_error_rate_ci_lower", "syndrome_error_rate_ci_upper", "syndrome_error_rate_lower", "syndrome_error_rate_upper", "truncation_tail", "n_mechanisms", "wall_clock_s"]},

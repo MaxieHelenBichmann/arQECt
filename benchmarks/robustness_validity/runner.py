@@ -45,8 +45,8 @@ if __name__ == "__main__":
                         help="only run analyses of these functions (default: all)")
     parser.add_argument("--max-qubits", type=int, default=sys.maxsize, help="skip circuits with more qubits (default: no limit)")
     parser.add_argument("--max-shots", type=int, default=500_000_000, help="maximum number of shots used for sampling")
-    parser.add_argument("--batch-size", type=int, default=100_000, help="sample in batches of this many shots until the stopping criterion (--max-rel-ci) or --max-shots is reached")
-    parser.add_argument("--max-rel-ci", type=float, default=0.1, help="stop sampling once the half-width of the 95%% CI of the logical error rate is at most this fraction of the estimate")
+    parser.add_argument("--batch-size", type=int, default=1_000_000, help="sample in batches of this many shots until the stopping criterion (--max-rel-ci) or --max-shots is reached")
+    parser.add_argument("--max-rel-ci", type=float, default=0.003, help="stop sampling once the half-width of the 95%% CI of the logical error rate is at most this fraction of the estimate")
     parser.add_argument("--max-rel-tail", type=float, default=0.01, help="enumerate fault sets (DEM) of increasing weight until the not enumerated probability mass is at most this fraction of the smallest measured rate")
     parser.add_argument("--max-fault-sets", type=int, default=50_000_000, help="stop increasing the weight (DEM) if the next weight has more fault sets than this")
     parser.add_argument("--clean", action="store_true",
