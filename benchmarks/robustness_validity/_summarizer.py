@@ -1,4 +1,4 @@
-"""Summarize the agreement of the cheap proxy quality metrics with the Monte-Carlo-Sampling-based (MC) ground truth and the Detector-Error-Model-based (DEM) reference per circuit function.
+"""Summarize the agreement of the cheap proxy quality metrics with the Monte-Carlo-Sampling-based (MC) ground truth and the Detector-Error-Model-based (DEM) reference per circuit function and decoder (of MC and DEM).
 
 proxy: computationally cheap point estimate
 MC (ground truth): point estimate with a statistical 95% Wilson score confidence interval
@@ -9,6 +9,8 @@ import csv
 from pathlib import Path
 
 import numpy as np
+
+from benchmarks._common_reference.decoder_preparation import _PREPARE_DECODER
 
 # compared metrics per circuit function
 METRICS = {
@@ -23,39 +25,41 @@ REFERENCES = [("mc", "ci_lower", "ci_upper"), ("dem", "lower", "upper")]
 
 
 def summarize(results_dir: Path) -> None:
-    """Per circuit function, metric and reference (MC, DEM): deviation of the proxy, share of runs inside the reference interval, ranking and speedup, read from the raw results."""
+    """Per circuit function, metric, decoder (of MC and DEM) and reference (MC, DEM): deviation of the proxy, share of runs inside the reference interval, ranking and speedup, read from the raw results."""
     runs = load(results_dir)
 
     summary = []
     for function, metrics in METRICS.items():
         for metric in metrics:
-            rows = [r for r in runs if r["function"] == function and all(r.get(f"{method}_{metric}", "") != "" for method in ["proxy", "mc", "dem"])] # LER undefined if no shot accepted, older raw results have no proxy
-            if not rows:
-                continue
-            column = lambda key: np.array([float(r[key]) for r in rows])
-            proxy = column(f"proxy_{metric}")
-            rank = lambda a: np.argsort(np.argsort(a))
+            for decoder in _PREPARE_DECODER:
+                rows = [r for r in runs if r["function"] == function and r.get("decoder", "") == decoder and all(r.get(f"{method}_{metric}", "") != "" for method in ["proxy", "mc", "dem"])] # LER undefined if no shot accepted, older raw results have no proxy / decoder
+                if not rows:
+                    continue
+                column = lambda key: np.array([float(r[key]) for r in rows])
+                proxy = column(f"proxy_{metric}")
+                rank = lambda a: np.argsort(np.argsort(a))
 
-            row = {
-                "function": function,
-                "metric": metric,
-                "n_runs": len(rows),
-                "n_mc_zero": int((column(f"mc_{metric}") == 0).sum()), # no failure sampled --> MC only gives an upper bound
-            }
-            for method, lower, upper in REFERENCES:
-                reference, lo, hi = column(f"{method}_{metric}"), column(f"{method}_{metric}_{lower}"), column(f"{method}_{metric}_{upper}")
-                ratio = proxy[reference > 0] / reference[reference > 0] # proxy / reference
-                timed = [r for r in rows if r.get(f"{method}_wall_clock_s", "") != "" and r.get("proxy_wall_clock_s", "") != ""] # older raw results have no times
-                speedup = np.array([float(r[f"{method}_wall_clock_s"]) / float(r["proxy_wall_clock_s"]) for r in timed])
-                row |= {
-                    f"rel_deviation_{method}": np.median(np.abs(ratio - 1)) if len(ratio) else "", # median |proxy - reference| / reference
-                    f"within_factor_2_{method}": np.mean((ratio >= 0.5) & (ratio <= 2)) if len(ratio) else "",
-                    f"inside_{method}": np.mean((proxy >= lo - 1e-12) & (proxy <= hi + 1e-12)), # proxy within MC CI / DEM bounds, tolerance: float rounding
-                    f"rank_correlation_{method}": np.corrcoef(rank(proxy), rank(reference))[0, 1] if len(rows) > 1 else "", # Spearman: same ranking of the runs?
-                    f"speedup_{method}": np.median(speedup) if len(speedup) else "", # reference time / proxy time per run
+                row = {
+                    "function": function,
+                    "metric": metric,
+                    "decoder": decoder, # decoder of MC and DEM (the proxy assumes an ideal decoder)
+                    "n_runs": len(rows),
+                    "n_mc_zero": int((column(f"mc_{metric}") == 0).sum()), # no failure sampled --> MC only gives an upper bound
                 }
-            summary.append(row)
-            print(f"[{function}] {metric}: proxy inside MC CI for {row['inside_mc']:.0%}, inside DEM bounds for {row['inside_dem']:.0%} of {len(rows)} runs")
+                for method, lower, upper in REFERENCES:
+                    reference, lo, hi = column(f"{method}_{metric}"), column(f"{method}_{metric}_{lower}"), column(f"{method}_{metric}_{upper}")
+                    ratio = proxy[reference > 0] / reference[reference > 0] # proxy / reference
+                    timed = [r for r in rows if r.get(f"{method}_wall_clock_s", "") != "" and r.get("proxy_wall_clock_s", "") != ""] # older raw results have no times
+                    speedup = np.array([float(r[f"{method}_wall_clock_s"]) / float(r["proxy_wall_clock_s"]) for r in timed])
+                    row |= {
+                        f"rel_deviation_{method}": np.median(np.abs(ratio - 1)) if len(ratio) else "", # median |proxy - reference| / reference
+                        f"within_factor_2_{method}": np.mean((ratio >= 0.5) & (ratio <= 2)) if len(ratio) else "",
+                        f"inside_{method}": np.mean((proxy >= lo - 1e-12) & (proxy <= hi + 1e-12)), # proxy within MC CI / DEM bounds, tolerance: float rounding
+                        f"rank_correlation_{method}": np.corrcoef(rank(proxy), rank(reference))[0, 1] if len(rows) > 1 else "", # Spearman: same ranking of the runs?
+                        f"speedup_{method}": np.median(speedup) if len(speedup) else "", # reference time / proxy time per run
+                    }
+                summary.append(row)
+                print(f"[{function}] {metric} ({decoder}): proxy inside MC CI for {row['inside_mc']:.0%}, inside DEM bounds for {row['inside_dem']:.0%} of {len(rows)} runs")
 
     if not summary:
         print("No runs with proxy results (older raw results), nothing to summarize")
@@ -68,7 +72,7 @@ def summarize(results_dir: Path) -> None:
 
 
 def load(results_dir: Path) -> list[dict]:
-    """All raw results (one row per circuit and hardware configuration), values as strings ("" if not available)."""
+    """All raw results (one row per circuit, hardware configuration and decoder), values as strings ("" if not available)."""
     runs = []
     for file in sorted((results_dir / "raw").glob("*/*.csv")):
         with file.open(newline="") as f:
