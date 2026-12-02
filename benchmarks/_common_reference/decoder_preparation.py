@@ -5,6 +5,7 @@ from itertools import combinations, product
 import numpy as np
 
 from ldpc import BpOsdDecoder
+from tesseract_decoder import tesseract
 import stim
 from typing import Protocol
 
@@ -78,12 +79,118 @@ class BeliefPropOrdStat(Decoder): # minimum-weight lookup for low-weight syndrom
         return lookup
 
 
-def prepare_bp_osd_decoder() -> Decoder:
-    return None
+class TesseractDecoder(Decoder): # search-based decoder on the circuit-level detector error model (knows the circuit, not only the code)
+    def __init__(self, dem: stim.DetectorErrorModel, partners: list[stim.PauliString]) -> None:
+        self.decoder = tesseract.TesseractConfig(dem=dem).compile_decoder()
+        self.num_detectors = dem.num_detectors
+        self.partners = partners # partners[k]: conjugate logical operator of target logical k (anticommutes with target k only)
 
-def prepare_tesseract_decoder() -> Decoder:
-    return None
-    
+    def decode(self, syndrome: np.ndarray) -> stim.PauliString: # return recovery operation
+        # syndrome = first detectors of the dem, all further detectors are 0 (e.g. verification detectors of accepted shots)
+        detections = np.zeros(self.num_detectors, dtype=bool)
+        detections[:len(syndrome)] = np.asarray(syndrome, dtype=bool)
+        flips = self.decoder.decode(detections) # predicted flip of each target logical
+
+        # tesseract only predicts logical flips, no physical error --> logical recovery operation: anticommutes exactly with the predicted flipped target logicals
+        correction = stim.PauliString(len(self.partners[0]))
+        for flipped, partner in zip(flips, self.partners, strict=True):
+            if flipped:
+                correction *= partner
+        return correction
+
+# -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+def prepare_bp_osd_decoder(hardware: HardwareModel, circuit_data: QECCircuit, noisy_circuit: stim.Circuit) -> Decoder:
+    return BeliefPropOrdStat(hardware, circuit_data.stabilizers)
+
+
+def prepare_tesseract_decoder(hardware: HardwareModel, circuit_data: QECCircuit, noisy_circuit: stim.Circuit) -> Decoder:
+    # a bit doppeltgemoppelt: same experiment as in the analysis to initialize the decoder, without this init being counted into the timer (as decoder init isnt counted in the bpodsd decoder)
+    g = len(circuit_data.stabilizers)
+
+    match circuit_data.function:
+        case "StatePrep":
+            match circuit_data.quantum_state:
+                case "0":
+                    targets, partners = [z for (_,z) in circuit_data.logical_operators], [x for (x,_) in circuit_data.logical_operators]
+                case "+":
+                    targets, partners = [x for (x,_) in circuit_data.logical_operators], [z for (_,z) in circuit_data.logical_operators]
+                case "1":
+                    targets, partners = [-z for (_,z) in circuit_data.logical_operators], [x for (x,_) in circuit_data.logical_operators]
+                case "-":
+                    targets, partners = [-x for (x,_) in circuit_data.logical_operators], [z for (_,z) in circuit_data.logical_operators]
+
+            experiment = noisy_circuit.copy()
+            m0 = experiment.num_measurements
+
+            for observable in [*circuit_data.stabilizers, *targets]:
+                experiment.append("MPP", list(stim.target_combined_paulis(observable)))
+
+            n_meas = experiment.num_measurements
+            for j in range(g): # D_0..D_(g-1) syndrome
+                experiment.append("DETECTOR", [stim.target_rec(m0 + j - n_meas)])
+            for idx in circuit_data.verification: # D_g..D_(g+v-1) post-selection (0 for all decoded shots, they are accepted)
+                experiment.append("DETECTOR", [stim.target_rec(idx - n_meas)])
+            for k in range(len(targets)): # L_0..L_k target logical operations
+                experiment.append("OBSERVABLE_INCLUDE", [stim.target_rec(m0 + g + k - n_meas)], k)
+
+        case "Encoding":
+            reference = max(len(circuit_data.stabilizers[0]), noisy_circuit.num_qubits)
+
+            experiment = stim.Circuit()
+            for i, q in enumerate(circuit_data.logical_qubits):
+                experiment.append("H", [reference + i])
+                experiment.append("CX", [reference + i, q])
+
+            experiment += noisy_circuit
+            m0 = experiment.num_measurements
+
+            partners = []
+            correlators = []
+            for i, (x, z) in enumerate(circuit_data.logical_operators):
+                partners += [z, x] # targets [x, z]
+                correlators += [x * stim.PauliString("_" * (reference + i) + "X"), z * stim.PauliString("_" * (reference + i) + "Z")]
+
+            for observable in [*circuit_data.stabilizers, *correlators]:
+                experiment.append("MPP", list(stim.target_combined_paulis(observable)))
+
+            n_meas = experiment.num_measurements
+            for j in range(g): # D_0..D_(g-1) syndrome
+                experiment.append("DETECTOR", [stim.target_rec(m0 + j - n_meas)])
+            for k in range(len(correlators)): # L_0..L_(2k-1) correlator operations
+                experiment.append("OBSERVABLE_INCLUDE", [stim.target_rec(m0 + g + k - n_meas)], k)
+
+        case "Syndrome":
+            reference = max(len(circuit_data.stabilizers[0]), noisy_circuit.num_qubits)
+
+            partners = []
+            correlators = []
+            for i, (x, z) in enumerate(circuit_data.logical_operators):
+                partners += [z, x] # targets [x, z]
+                correlators += [x * stim.PauliString("_" * (reference + i) + "X"), z * stim.PauliString("_" * (reference + i) + "Z")]
+
+            observables = [*circuit_data.stabilizers, *correlators]
+            experiment = stim.Circuit()
+            for observable in observables:
+                experiment.append("MPP", list(stim.target_combined_paulis(observable)))
+
+            experiment += noisy_circuit
+            m1 = experiment.num_measurements
+
+            for observable in observables:
+                experiment.append("MPP", list(stim.target_combined_paulis(observable)))
+
+            n_meas = experiment.num_measurements
+            for j in range(g): # D_0..D_(g-1) syndrome (state preservation), the extracted syndrome is not given to the decoder (as for BP-OSD)
+                experiment.append("DETECTOR", [stim.target_rec(j - n_meas), stim.target_rec(m1 + j - n_meas)])
+            for k in range(len(correlators)): # L_0..L_(2k-1) correlator operations (state preservation)
+                experiment.append("OBSERVABLE_INCLUDE", [stim.target_rec(g + k - n_meas), stim.target_rec(m1 + g + k - n_meas)], k)
+
+    return TesseractDecoder(experiment.detector_error_model(approximate_disjoint_errors=True), partners)
+
+# -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 _PREPARE_DECODER : dict[str, Callable[[HardwareModel, QECCircuit, stim.Circuit], Decoder]] = {
     "BeliefPropOrdStat": prepare_bp_osd_decoder,
