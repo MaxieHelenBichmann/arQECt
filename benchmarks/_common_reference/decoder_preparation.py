@@ -109,7 +109,7 @@ def prepare_tesseract_decoder(hardware: HardwareModel, circuit_data: QECCircuit,
     # a bit doppeltgemoppelt: same experiment as in the analysis to initialize the decoder, without this init being counted into the timer (as decoder init isnt counted in the bpodsd decoder)
     g = len(circuit_data.stabilizers)
 
-    match circuit_data.function:
+    match circuit_data.gadget:
         case "StatePrep":
             match circuit_data.quantum_state:
                 case "0":

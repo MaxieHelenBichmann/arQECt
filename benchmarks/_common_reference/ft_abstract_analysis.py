@@ -2,7 +2,7 @@
 from itertools import combinations
 from math import comb
 
-from src.circuits.circuit import CircuitFunction, QECCircuit
+from src.circuits.circuit import GadgetType, QECCircuit
 from collections.abc import Callable
 import stim
 
@@ -63,7 +63,7 @@ def run_abstract_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circu
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_RUN_ABSTRACT_ANALYSIS : dict[CircuitFunction, Callable[[QECCircuit, stim.Circuit, int], dict]] = {
+_RUN_ABSTRACT_ANALYSIS : dict[GadgetType, Callable[[QECCircuit, stim.Circuit, int], dict]] = {
     "StatePrep": run_abstract_analysis_sp,
     "Encoding": run_abstract_analysis_en,
     "Syndrome": run_abstract_analysis_se

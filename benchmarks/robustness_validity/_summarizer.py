@@ -1,4 +1,4 @@
-"""Summarize the agreement of the cheap proxy quality metrics with the Monte-Carlo-Sampling-based (MC) ground truth and the Detector-Error-Model-based (DEM) reference per circuit function and decoder (of MC and DEM).
+"""Summarize the agreement of the cheap proxy quality metrics with the Monte-Carlo-Sampling-based (MC) ground truth and the Detector-Error-Model-based (DEM) reference per gadget and decoder (of MC and DEM).
 
 proxy: computationally cheap point estimate
 MC (ground truth): point estimate with a statistical 95% Wilson score confidence interval
@@ -12,7 +12,7 @@ import numpy as np
 
 from benchmarks._common_reference.decoder_preparation import _PREPARE_DECODER
 
-# compared metrics per circuit function
+# compared metrics per gadget
 METRICS = {
     "StatePrep": ["logical_error_rate", "rejection_rate"],
     "Encoding": ["logical_error_rate"],
@@ -25,14 +25,14 @@ REFERENCES = [("mc", "ci_lower", "ci_upper"), ("dem", "lower", "upper")]
 
 
 def summarize(results_dir: Path) -> None:
-    """Per circuit function, metric, decoder (of MC and DEM) and reference (MC, DEM): deviation of the proxy, share of runs inside the reference interval, ranking and speedup, read from the raw results."""
+    """Per gadget, metric, decoder (of MC and DEM) and reference (MC, DEM): deviation of the proxy, share of runs inside the reference interval, ranking and speedup, read from the raw results."""
     runs = load(results_dir)
 
     summary = []
-    for function, metrics in METRICS.items():
+    for gadget, metrics in METRICS.items():
         for metric in metrics:
             for decoder in _PREPARE_DECODER:
-                rows = [r for r in runs if r["function"] == function and r.get("decoder", "") == decoder and all(r.get(f"{method}_{metric}", "") != "" for method in ["proxy", "mc", "dem"])] # LER undefined if no shot accepted, older raw results have no proxy / decoder
+                rows = [r for r in runs if r["gadget"] == gadget and r.get("decoder", "") == decoder and all(r.get(f"{method}_{metric}", "") != "" for method in ["proxy", "mc", "dem"])] # LER undefined if no shot accepted, older raw results have no proxy / decoder
                 if not rows:
                     continue
                 column = lambda key: np.array([float(r[key]) for r in rows])
@@ -40,7 +40,7 @@ def summarize(results_dir: Path) -> None:
                 rank = lambda a: np.argsort(np.argsort(a))
 
                 row = {
-                    "function": function,
+                    "gadget": gadget,
                     "metric": metric,
                     "decoder": decoder, # decoder of MC and DEM (the proxy assumes an ideal decoder)
                     "n_runs": len(rows),
@@ -59,7 +59,7 @@ def summarize(results_dir: Path) -> None:
                         f"speedup_{method}": np.median(speedup) if len(speedup) else "", # reference time / proxy time per run
                     }
                 summary.append(row)
-                print(f"[{function}] {metric} ({decoder}): proxy inside MC CI for {row['inside_mc']:.0%}, inside DEM bounds for {row['inside_dem']:.0%} of {len(rows)} runs")
+                print(f"[{gadget}] {metric} ({decoder}): proxy inside MC CI for {row['inside_mc']:.0%}, inside DEM bounds for {row['inside_dem']:.0%} of {len(rows)} runs")
 
     if not summary:
         print("No runs with proxy results (older raw results), nothing to summarize")

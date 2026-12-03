@@ -1,5 +1,5 @@
 
-from src.circuits.circuit import CircuitFunction, QECCircuit
+from src.circuits.circuit import GadgetType, QECCircuit
 from collections.abc import Callable
 import stim
 from pathlib import Path
@@ -21,7 +21,7 @@ def prepare_sp_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
 
     return QECCircuit(
         circuit=circuit,
-        function="StatePrep",
+        gadget="StatePrep",
         stabilizers=stabilizers,
         logical_operators=logical_op,
         quantum_state=state,
@@ -39,7 +39,7 @@ def prepare_en_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
 
     return QECCircuit(
         circuit=circuit,
-        function="Encoding",
+        gadget="Encoding",
         stabilizers=stabilizers,
         logical_operators=logical_op,
         quantum_state=None,
@@ -59,7 +59,7 @@ def prepare_se_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
 
     return QECCircuit(
         circuit=circuit,
-        function="Syndrome",
+        gadget="Syndrome",
         stabilizers=stabilizers,
         logical_operators=logical_op,
         quantum_state=None,
@@ -72,7 +72,7 @@ def prepare_se_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_PREPARE_CIRCUIT : dict[CircuitFunction, Callable[[Path, stim.Circuit], QECCircuit]] = {
+_PREPARE_CIRCUIT : dict[GadgetType, Callable[[Path, stim.Circuit], QECCircuit]] = {
     "StatePrep": prepare_sp_circ,
     "Encoding": prepare_en_circ,
     "Syndrome": prepare_se_circ

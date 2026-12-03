@@ -4,7 +4,7 @@ This analysis considers noise robustness, and assumes correctness of the origina
 The supported state preparation circuits prepare a concretely fixed logical state and can be structured after the following protocols:
 
 A) Normal state preparation (probably "non-fault tolerant state preparation")
-    - simple state preparation circuit without any gadgets
+    - simple state preparation circuit without any additional verification or correction circuits
     - resulting output state is intended to be the targeted state (no rejection of shots)
 
 B) Verification-based state preparation ("Non-deterministic fault-tolerant state preparation")

@@ -1,5 +1,5 @@
 
-from src.circuits.circuit import CircuitFunction, QECCircuit
+from src.circuits.circuit import GadgetType, QECCircuit
 from collections.abc import Callable
 import stim
 import numpy as np
@@ -232,7 +232,7 @@ def run_mc_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, de
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_RUN_MONTE_CARLO : dict[CircuitFunction, Callable[[QECCircuit, stim.Circuit, Decoder, int, int, float], dict]] = {
+_RUN_MONTE_CARLO : dict[GadgetType, Callable[[QECCircuit, stim.Circuit, Decoder, int, int, float], dict]] = {
     "StatePrep": run_mc_analysis_sp,
     "Encoding": run_mc_analysis_en,
     "Syndrome": run_mc_analysis_se

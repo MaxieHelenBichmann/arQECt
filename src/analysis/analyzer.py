@@ -5,7 +5,7 @@ from __future__ import annotations
 import stim
 
 from typing import TYPE_CHECKING
-from src.circuits.circuit import CircuitFunction
+from src.circuits.circuit import GadgetType
 from src.analysis import MetricExtractor
 from src.structure import GateDistribution, InteractionGraph, DependencyDAG, QubitTimelines
 from src.analysis.processor import CircuitProcessor
@@ -65,7 +65,7 @@ class CircuitAnalyzer:
                 runtime_cost.update(result["runtime"])
 
 
-            match circuit.function:
+            match circuit.gadget:
                 case "StatePrep": 
                     quality_analyzer = [ StatePreparationCircuitAnalyzer(self.hardware.noisy_circuit, circuit.stabilizers, circuit.logical_operators, max_fault_sets=MAX_FAULT_SETS, accept_if=circuit.verification, state=circuit.quantum_state) ]
                 case "Encoding": 

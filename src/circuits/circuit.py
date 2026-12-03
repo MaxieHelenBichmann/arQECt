@@ -3,7 +3,7 @@
 import stim 
 from typing import Literal
 
-CircuitFunction = Literal["StatePrep", "Encoding", "Syndrome"]
+GadgetType = Literal["StatePrep", "Encoding", "Syndrome"]
 QuantumState = Literal["0", "+", "1", "-"]
 
 from dataclasses import dataclass
@@ -11,7 +11,7 @@ from dataclasses import dataclass
 @dataclass
 class QECCircuit:
     circuit: stim.Circuit
-    function: CircuitFunction 
+    gadget: GadgetType 
     stabilizers: list[stim.PauliString]
     logical_operators: list[tuple[stim.PauliString]] # (XL_i, ZL_i)
     quantum_state: QuantumState | None = None

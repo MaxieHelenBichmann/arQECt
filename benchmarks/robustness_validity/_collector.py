@@ -8,7 +8,7 @@ from pathlib import Path
 import stim
 import yaml
 
-from src.circuits.circuit import QECCircuit, CircuitFunction
+from src.circuits.circuit import QECCircuit, GadgetType
 from src.models.hardware import HardwareModel
 
 from benchmarks._common_reference.ft_mc_analysis import _RUN_MONTE_CARLO
@@ -19,25 +19,25 @@ from benchmarks._common_reference.abstract_execution import _RUN_ABSTRACTION
 from benchmarks._common_reference.ft_abstract_analysis import _RUN_ABSTRACT_ANALYSIS
 from benchmarks._common_reference.decoder_preparation import Decoder, _PREPARE_DECODER
 
-def collect(functions: list[CircuitFunction], circuit_dir: Path, config_dir: Path, results_dir: Path, max_qubits: int, max_shots: int, batch_size: int, max_rel_ci: float, max_rel_tail: float, max_fault_sets: int) -> None:
+def collect(gadgets: list[GadgetType], circuit_dir: Path, config_dir: Path, results_dir: Path, max_qubits: int, max_shots: int, batch_size: int, max_rel_ci: float, max_rel_tail: float, max_fault_sets: int) -> None:
     # collect different circuits (with their task group folder)
-    circuits : dict[CircuitFunction, dict[str, tuple[Path, stim.Circuit]]] = {"StatePrep": {}, "Encoding": {}, "Syndrome": {}}
+    circuits : dict[GadgetType, dict[str, tuple[Path, stim.Circuit]]] = {"StatePrep": {}, "Encoding": {}, "Syndrome": {}}
     for circuit_file in sorted(circuit_dir.glob("*/*/*.stim")):
         circuit = stim.Circuit.from_file(circuit_file)
 
         if circuit.num_qubits <= max_qubits:
             task = circuit_file.parent.name
             if task == "syndrome_extraction":
-                function = "Syndrome"
+                gadget = "Syndrome"
             elif task == "encoding":
-                function = "Encoding"
+                gadget = "Encoding"
                 if circuit_file.parent.parent.name in ["9-1-3", "16-1-4-bacon-shor", "49-9-4"]: # subsystem codes
                     continue
             elif task.endswith("preparation"):
-                function = "StatePrep"
+                gadget = "StatePrep"
             else:
                 continue
-            circuits[function][circuit_file.stem] = (circuit_file, circuit)
+            circuits[gadget][circuit_file.stem] = (circuit_file, circuit)
     print(f"Collected {sum(len(c) for c in circuits.values())} circuits...")
 
     # collect different hardware configs
@@ -49,17 +49,17 @@ def collect(functions: list[CircuitFunction], circuit_dir: Path, config_dir: Pat
     print(f"Collected {len(configs)} hardware configurations...")
 
     # run the analyses for each circuit
-    for function in functions:
-        for circuit_name, (circuit_file, circuit) in circuits[function].items():
+    for gadget in gadgets:
+        for circuit_name, (circuit_file, circuit) in circuits[gadget].items():
 
-            qec_circuit = _PREPARE_CIRCUIT[function](circuit_file, circuit)
+            qec_circuit = _PREPARE_CIRCUIT[gadget](circuit_file, circuit)
 
             for config in configs:
                 decoders = {}
                 for decoder_name, prepare_decoder in _PREPARE_DECODER.items():
-                    raw_file = results_dir / "raw" / function.lower() / f"{config['name']}__{circuit_name}__{decoder_name}.csv"
+                    raw_file = results_dir / "raw" / gadget.lower() / f"{config['name']}__{circuit_name}__{decoder_name}.csv"
                     if raw_file.exists():
-                        print(f"[{function}] Skipping {circuit_name} on {config['name']} with {decoder_name}: raw result already exists")
+                        print(f"[{gadget}] Skipping {circuit_name} on {config['name']} with {decoder_name}: raw result already exists")
                     else:
                         decoders[decoder_name] = prepare_decoder
                 if not decoders:
@@ -69,8 +69,8 @@ def collect(functions: list[CircuitFunction], circuit_dir: Path, config_dir: Pat
                 _, _, noisy_circuit = _RUN_ABSTRACTION[config["platform"]](hardware=abstract_hardware, circuit=circuit)
 
                 # encoders: analyze the real noisy circuit (noisy input) and a version without noise on the input qubits before their first gate (clean input)
-                variants = {function: noisy_circuit}
-                if function == "Encoding":
+                variants = {gadget: noisy_circuit}
+                if gadget == "Encoding":
                     clean_input_circuit = stim.Circuit()
                     started = set()
                     for op in noisy_circuit.flattened():
@@ -91,7 +91,7 @@ def collect(functions: list[CircuitFunction], circuit_dir: Path, config_dir: Pat
 
                 for variant, variant_circuit in variants.items():
                     print(f"[{variant}] Running abstract analysis (proxy) of noisy {circuit_name} on {config["name"]}...")
-                    proxy_metrics = _RUN_ABSTRACT_ANALYSIS[function](circuit_data=qec_circuit, noisy_circuit=variant_circuit, max_fault_sets=max_fault_sets)
+                    proxy_metrics = _RUN_ABSTRACT_ANALYSIS[gadget](circuit_data=qec_circuit, noisy_circuit=variant_circuit, max_fault_sets=max_fault_sets)
 
                     # the decoder can depend on the hardware (noise model), the code (stabilizers, logicals) and the noisy circuit (detector error model)
                     for decoder_name, prepare_decoder in decoders.items():
@@ -99,15 +99,15 @@ def collect(functions: list[CircuitFunction], circuit_dir: Path, config_dir: Pat
                         decoder = prepare_decoder(hardware=abstract_hardware, circuit_data=qec_circuit, noisy_circuit=variant_circuit)
 
                         print(f"[{variant}] Running monte carlo analysis of noisy {circuit_name} on {config["name"]} with {decoder_name}...")
-                        mc_metrics = _RUN_MONTE_CARLO[function](circuit_data=qec_circuit, noisy_circuit=variant_circuit, decoder=decoder, max_shots=max_shots, batch_size=batch_size, max_rel_ci=max_rel_ci)
+                        mc_metrics = _RUN_MONTE_CARLO[gadget](circuit_data=qec_circuit, noisy_circuit=variant_circuit, decoder=decoder, max_shots=max_shots, batch_size=batch_size, max_rel_ci=max_rel_ci)
 
                         print(f"[{variant}] Running detector error model analysis of noisy {circuit_name} on {config["name"]} with {decoder_name}...")
-                        dem_metrics = _RUN_DETECTOR_ERROR_MODEL[function](circuit_data=qec_circuit, noisy_circuit=variant_circuit, decoder=decoder, max_rel_tail=max_rel_tail, max_fault_sets=max_fault_sets)
+                        dem_metrics = _RUN_DETECTOR_ERROR_MODEL[gadget](circuit_data=qec_circuit, noisy_circuit=variant_circuit, decoder=decoder, max_rel_tail=max_rel_tail, max_fault_sets=max_fault_sets)
 
                         save_raw_results(results_dir / "raw" / variant.lower() / f"{config['name']}__{circuit_name}__{decoder_name}.csv", circuit_file, qec_circuit, variant, config, decoder_name, max_shots, batch_size, max_rel_ci, max_rel_tail, max_fault_sets, mc_metrics, dem_metrics, proxy_metrics)
 
 
-def save_raw_results(file: Path, circuit_file: Path, circuit: QECCircuit, function: str, hw_config: dict, decoder: str,
+def save_raw_results(file: Path, circuit_file: Path, circuit: QECCircuit, gadget: str, hw_config: dict, decoder: str,
                      max_shots: int, batch_size: int, max_rel_ci: float, max_rel_tail: float, max_fault_sets: int, mc_metrics: dict, dem_metrics: dict, proxy_metrics: dict) -> None:
     if not circuit.verification: # nothing to reject: rejection rate trivially 0 for all methods, not saved
         mc_metrics = {k: v for k, v in mc_metrics.items() if not k.startswith("rejection_rate")}
@@ -118,7 +118,7 @@ def save_raw_results(file: Path, circuit_file: Path, circuit: QECCircuit, functi
         # circuit
         "circuit": circuit_file.stem,
         "code": circuit_file.parent.parent.name,
-        "function": function, # circuit function, or "EncodingCleanInput" for encoders without noise on the input before their first gate
+        "gadget": gadget, # gadget, or "EncodingCleanInput" for encoders without noise on the input before their first gate
         "state": circuit.quantum_state,
         "ft": "_ft_preparation" in circuit_file.parent.name and "non_ft" not in circuit_file.parent.name, # fault-tolerant state preparation (task folder)
         "num_qubits": circuit.circuit.num_qubits,

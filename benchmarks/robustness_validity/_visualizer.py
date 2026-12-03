@@ -1,6 +1,6 @@
-"""Plot the agreement of the cheap proxy quality metrics with the Monte-Carlo-Sampling-based (MC) ground truth and the Detector-Error-Model-based (DEM) reference, one directory per circuit function.
+"""Plot the agreement of the cheap proxy quality metrics with the Monte-Carlo-Sampling-based (MC) ground truth and the Detector-Error-Model-based (DEM) reference, one directory per gadget.
 
-Per circuit function and metric: scatter of the proxy vs MC (with its 95% CI) and vs DEM (with its truncation bounds) per run (circuit on one hardware configuration) and decoder (of MC and DEM), side by side, and the speedups.
+Per gadget and metric: scatter of the proxy vs MC (with its 95% CI) and vs DEM (with its truncation bounds) per run (circuit on one hardware configuration) and decoder (of MC and DEM), side by side, and the speedups.
 """
 
 import csv
@@ -37,11 +37,11 @@ def visualize(results_dir: Path) -> None:
     with (results_dir / "summary.csv").open(newline="") as f:
         summary = list(csv.DictReader(f))
 
-    for function, metric in dict.fromkeys((s["function"], s["metric"]) for s in summary): # one plot per circuit function and metric, all decoders in it
+    for gadget, metric in dict.fromkeys((s["gadget"], s["metric"]) for s in summary): # one plot per gadget and metric, all decoders in it
         decoders = []
         for g, decoder in enumerate(_PREPARE_DECODER):
-            scores = [s for s in summary if s["function"] == function and s["metric"] == metric and s["decoder"] == decoder]
-            rows = [r for r in runs if r["function"] == function and r.get("decoder", "") == decoder and all(r.get(f"{method}_{metric}", "") != "" for method in ["proxy", "mc", "dem"])] # LER undefined if no shot accepted, older raw results have no proxy / decoder
+            scores = [s for s in summary if s["gadget"] == gadget and s["metric"] == metric and s["decoder"] == decoder]
+            rows = [r for r in runs if r["gadget"] == gadget and r.get("decoder", "") == decoder and all(r.get(f"{method}_{metric}", "") != "" for method in ["proxy", "mc", "dem"])] # LER undefined if no shot accepted, older raw results have no proxy / decoder
             if not scores or not rows:
                 continue
             column = lambda key: np.array([float(r[key]) for r in rows])
@@ -54,9 +54,9 @@ def visualize(results_dir: Path) -> None:
                 "ft": np.array([r["ft"] == "True" for r in rows]),
             }))
 
-        out_dir = results_dir / "plots" / function.lower()
+        out_dir = results_dir / "plots" / gadget.lower()
         out_dir.mkdir(parents=True, exist_ok=True)
-        title = f"{LABELS[function]}: {LABELS[metric]}, proxy vs Monte Carlo (MC) and detector error model (DEM)"
+        title = f"{LABELS[gadget]}: {LABELS[metric]}, proxy vs Monte Carlo (MC) and detector error model (DEM)"
         subtitle = " / ".join(dict.fromkeys(str(len(d["proxy"])) for *_, d in decoders)) + " runs (circuits × hardware configurations),  proxy: first-order truncated syndrome ambiguity"
         plot_scatter(decoders, metric, title, subtitle, out_dir / f"{metric}__scatter.png")
     print(f"Saved plots to {results_dir / 'plots'}")

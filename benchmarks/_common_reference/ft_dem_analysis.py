@@ -2,7 +2,7 @@
 from itertools import combinations
 from math import comb
 
-from src.circuits.circuit import CircuitFunction, QECCircuit
+from src.circuits.circuit import GadgetType, QECCircuit
 from collections.abc import Callable
 import stim
 
@@ -317,7 +317,7 @@ def run_dem_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, d
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_RUN_DETECTOR_ERROR_MODEL : dict[CircuitFunction, Callable[[QECCircuit, stim.Circuit, Decoder, float, int], dict]] = {
+_RUN_DETECTOR_ERROR_MODEL : dict[GadgetType, Callable[[QECCircuit, stim.Circuit, Decoder, float, int], dict]] = {
     "StatePrep": run_dem_analysis_sp,
     "Encoding": run_dem_analysis_en,
     "Syndrome": run_dem_analysis_se
