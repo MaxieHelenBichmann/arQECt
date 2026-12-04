@@ -22,7 +22,7 @@ _CIRCUIT_DIR = Path(__file__).resolve().parents[2] / "data" / "circuits"
 _RESULTS_DIR = Path(__file__).resolve().parents[2] / "results" / "metric_validity"
 
 
-def run(platforms: list[PlatformTag], max_qubits: int, max_compile_time: float, clean: bool) -> None:
+def run(platforms: list[PlatformTag], max_qubits: int, max_compile_time: float, clean: bool, reuse: bool) -> None:
 
     if clean:
         for path in [*(_RESULTS_DIR / "raw" / platform.lower() for platform in platforms), _RESULTS_DIR / "plots", _RESULTS_DIR / "summary.csv"]:
@@ -34,7 +34,7 @@ def run(platforms: list[PlatformTag], max_qubits: int, max_compile_time: float, 
                 continue
             print(f"Deleted {path}...")
 
-    collect(platforms, _CIRCUIT_DIR, _CONFIG_DIR, _RESULTS_DIR, max_qubits, max_compile_time)
+    collect(platforms, _CIRCUIT_DIR, _CONFIG_DIR, _RESULTS_DIR, max_qubits, max_compile_time, reuse)
     summarize(_RESULTS_DIR)
     visualize(_RESULTS_DIR)
 
@@ -49,6 +49,8 @@ if __name__ == "__main__":
     parser.add_argument("--max-compile-time", type=float, default=600.0, help="time limit per compilation in seconds (default: 600)")
     parser.add_argument("--clean", action="store_true",
                         help="delete all results (raw results of the run platforms, summary, plots) before running")
+    parser.add_argument("--reuse", action="store_true",
+                        help="reuse compilations already measured by the model accuracy benchmark instead of compiling them again")
     args = parser.parse_args()
 
-    run(platforms=args.platform, max_qubits=args.max_qubits, max_compile_time=args.max_compile_time, clean=args.clean)
+    run(platforms=args.platform, max_qubits=args.max_qubits, max_compile_time=args.max_compile_time, clean=args.clean, reuse=args.reuse)

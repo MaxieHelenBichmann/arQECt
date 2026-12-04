@@ -12,9 +12,10 @@ from benchmarks._common_reference.compilation import _RUN_COMPILER
 from benchmarks._common_reference.structural_analysis import _RUN_STRUCTURAL_ANALYSIS
 from benchmarks._common_reference.architecture_preparation import _PREPARE_HARDWARE
 from benchmarks.metric_validity._visualizer import visualize
+from benchmarks.metric_validity._summarizer import TARGETS
 
 
-def collect(platforms: list[str], circuit_dir: Path, config_dir: Path, results_dir: Path, max_qubits: int, max_compile_time: int) -> None:
+def collect(platforms: list[str], circuit_dir: Path, config_dir: Path, results_dir: Path, max_qubits: int, max_compile_time: int, reuse: bool) -> None:
     # collect different circuits (with their task group folder)
     circuits = {}
     for circuit_file in sorted(circuit_dir.glob("*/*/*.stim")):
@@ -59,6 +60,24 @@ def collect(platforms: list[str], circuit_dir: Path, config_dir: Path, results_d
                 metadata = {"config": config["name"], "platform": platform, "compiler": compiler, "circuit": circuit_name, "group": group,
                             "num_qubits": circuit.num_qubits,
                             "N_2q": sum(len(op.target_groups()) for op in circuit if stim.gate_data(op.name).is_two_qubit_gate)}
+
+                # reuse the same compilation if the model accuracy benchmark already measured it
+                reused_file = results_dir.parent / "model_accuracy" / "raw" / platform.lower() / raw_file.name
+                if reuse and reused_file.exists():
+                    print(f"[{platform}] Reusing compilation of     {circuit_name} on ({config['name']}) with {compiler} from {reused_file}...")
+                    compiled = {name: 0 for name in TARGETS["routing"][platform]}  # empty per-qubit details have no rows
+                    with open(reused_file, newline="") as f:
+                        for row in csv.DictReader(f):
+                            if row["source"] != "compiled":
+                                continue
+                            if row["value"] != "":  # scalar detail
+                                compiled[row["metric"]] = float(row["value"])
+                            else:  # event location or per-qubit detail -> aggregated count
+                                compiled[row["metric"]] = compiled.get(row["metric"], 0) + float(row["count"])
+                    if platform == "SC" and "virtual_swap" in compiled:  # one row per swapped qubit, so two rows per swap
+                        compiled["virtual_swap"] //= 2
+                    save_raw_results(raw_file, metadata, metrics, compiled)
+                    continue
 
                 print(f"[{platform}] Running compilation of     {circuit_name} on ({config['name']}) with {compiler}...")
                 try:
