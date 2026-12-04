@@ -523,11 +523,27 @@ def run_sc_mqt_compiler(hardware: SCArchitecture, circuit: stim.Circuit, max_com
     config.post_mapping_optimizations = False
     config.add_measurements_to_mapped_circuit = False
     config.timeout = int(max_compile_time * 1000)  # ms
+    def compile_in_child(connection) -> None: # enable compilation timeout (the heuristic mapper ignores config.timeout)
+        try:
+            mapped, results = sc_map(qc, hardware, config)
+            connection.send((mapped.qasm3_str(), results.timeout))  # QuantumComputation is not picklable
+        except Exception as error:
+            connection.send(error)
+    receiver, sender = multiprocessing.Pipe(duplex=False)
+    child = multiprocessing.get_context("fork").Process(target=compile_in_child, args=(sender,))
     start = time.perf_counter()
-    mapped, results = sc_map(qc, hardware, config)
-    wall_clock_s = time.perf_counter() - start
-    if results.timeout:
+    child.start()
+    if not receiver.poll(max_compile_time):
+        child.kill()
         raise TimeoutError(f"Superconducting qubit compilation did not succeed: TIMEOUT after {max_compile_time}s")
+    result = receiver.recv()
+    wall_clock_s = time.perf_counter() - start
+    child.join()
+    if isinstance(result, Exception):
+        raise RuntimeError(f"Superconducting qubit compilation did not succeed: {result}")
+    if result[1]:
+        raise TimeoutError(f"Superconducting qubit compilation did not succeed: TIMEOUT after {max_compile_time}s")
+    mapped = QuantumComputation.from_qasm_str(result[0])
 
     # 3.) extract events by replaying schedule
     active = sorted({q for op in qc for q in [ctl.qubit for ctl in op.controls] + list(op.targets)})
@@ -577,7 +593,7 @@ def run_sc_mqt_compiler(hardware: SCArchitecture, circuit: stim.Circuit, max_com
 
 def run_sc_sabre_compiler(hardware: CouplingMap, circuit: stim.Circuit, max_compile_time: float = 600.0) -> tuple[SuperconductingQubitsHardwareEvents, dict]:
     """Run the second superconducting qubit compiler (Qiskit SABRE layout and routing) on the given circuit and given hardware architecture.
-    SABRE has no time limit, so `max_compile_time` is not enforced."""
+    SABRE has no time limit, so `max_compile_time` is enforced by compiling in a child process."""
     # 1.) 1-to-1 transpilation (one stim target group -> one native op) and format change (stim -> qiskit)
     qc = QuantumCircuit(circuit.num_qubits)
     for op in circuit:
@@ -593,9 +609,23 @@ def run_sc_sabre_compiler(hardware: CouplingMap, circuit: stim.Circuit, max_comp
 
     # 2.) compile (only layout + routing, no gate optimization or basis translation, so swaps stay explicit; fixed trials for reproducibility)
     sabre = SabreLayout(hardware, seed=0, max_iterations=4, swap_trials=20, layout_trials=20)
+    def compile_in_child(connection) -> None: # enable compilation timeout
+        try:
+            connection.send(PassManager([sabre]).run(qc))
+        except Exception as error:
+            connection.send(error)
+    receiver, sender = multiprocessing.Pipe(duplex=False)
+    child = multiprocessing.get_context("fork").Process(target=compile_in_child, args=(sender,))
     start = time.perf_counter()
-    mapped = PassManager([sabre]).run(qc)
+    child.start()
+    if not receiver.poll(max_compile_time):
+        child.kill()
+        raise TimeoutError(f"SABRE compilation did not succeed: TIMEOUT after {max_compile_time}s")
+    mapped = receiver.recv()
     wall_clock_s = time.perf_counter() - start
+    child.join()
+    if isinstance(mapped, Exception):
+        raise RuntimeError(f"SABRE compilation did not succeed: {mapped}")
 
     # 3.) extract events by replaying schedule
     layout = {physical: qubit for qubit, physical in enumerate(mapped.layout.initial_index_layout(filter_ancillas=False))}  # physical -> circuit qubit
