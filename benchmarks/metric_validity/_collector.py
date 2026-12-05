@@ -42,6 +42,8 @@ def collect(platforms: list[str], circuit_dir: Path, config_dir: Path, results_d
                 raw_file = results_dir / "raw" / platform.lower() / f"{config['name']}__{circuit_name}__{compiler}.csv"
                 if raw_file.exists():
                     print(f"[{platform}] Skipping {circuit_name} on ({config['name']}) with {compiler}: raw result already exists")
+                elif reuse and not (results_dir.parent / "model_accuracy" / "raw" / platform.lower() / raw_file.name).exists():
+                    print(f"[{platform}] Skipping {circuit_name} on ({config['name']}) with {compiler}: no compiled result from model accuracy to reuse")
                 else:
                     compilers[compiler] = (run_compiler, raw_file)
             if not compilers:
@@ -63,7 +65,7 @@ def collect(platforms: list[str], circuit_dir: Path, config_dir: Path, results_d
 
                 # reuse the same compilation if the model accuracy benchmark already measured it
                 reused_file = results_dir.parent / "model_accuracy" / "raw" / platform.lower() / raw_file.name
-                if reuse and reused_file.exists():
+                if reuse:
                     print(f"[{platform}] Reusing compilation of     {circuit_name} on ({config['name']}) with {compiler} from {reused_file}...")
                     compiled = {name: 0 for name in TARGETS["routing"][platform]}  # empty per-qubit details have no rows
                     with open(reused_file, newline="") as f:

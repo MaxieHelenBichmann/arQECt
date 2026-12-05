@@ -50,7 +50,7 @@ if __name__ == "__main__":
     parser.add_argument("--clean", action="store_true",
                         help="delete all results (raw results of the run platforms, summary, plots) before running")
     parser.add_argument("--reuse", action="store_true",
-                        help="reuse compilations already measured by the model accuracy benchmark instead of compiling them again")
+                        help="only reuse compilations already measured by the model accuracy benchmark (skip all others) instead of compiling")
     args = parser.parse_args()
 
     run(platforms=args.platform, max_qubits=args.max_qubits, max_compile_time=args.max_compile_time, clean=args.clean, reuse=args.reuse)
