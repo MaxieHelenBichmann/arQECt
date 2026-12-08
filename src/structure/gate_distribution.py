@@ -1,9 +1,6 @@
-"""Representation of a quantum circuit as a directed acyclic graph (DAG) of immediate gate dependencies.
+"""Representation of a quantum circuit as the distribution of its gate types.
 
-This representation is useful for analyzing the the dependency structure of a quantum circuit, which influences gate scheduling,
-but is not fit for capturing the overall connectivity or focusing on one specific qubit.
-
-It is a gate-centered representation, where each gate is a node in the graph, and directed edges represent the immediate dependencies between gates.
+It is a gate-centered representation, useful as a fast lookup for the utilized gates and their concrete types, excluding any temporal gate-dependencies or targets.
 """
 
 from src.analysis.processor import GateProcessor
@@ -12,7 +9,7 @@ import stim
 from collections import Counter
 
 class GateDistribution(GateProcessor):
-    """A dependency DAG that tracks the dependencies between gates in a circuit."""
+    """A small lookup data structure about the distribution of gate types in a circuit."""
 
     def __init__(self) -> None:
         self.gd :  Counter[str] = Counter()

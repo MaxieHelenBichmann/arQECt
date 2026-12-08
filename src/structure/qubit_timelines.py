@@ -17,6 +17,9 @@ class TimelineGate:
     kind: GateKind
     partner: int | None = None  
 
+_SN = TimelineGate("SN")
+_MS = TimelineGate("MS")
+
 class QubitTimelines(GateProcessor):
     """A class to store the timelines of qubits in a circuit."""
 
@@ -33,9 +36,9 @@ class QubitTimelines(GateProcessor):
             self.timelines[src].append(TimelineGate("EN", tgt))
             self.timelines[tgt].append(TimelineGate("EN", src))
         elif data.produces_measurements:
-            self.timelines[qubits[0]].append(TimelineGate("MS"))
+            self.timelines[qubits[0]].append(_MS)
         else:  # single-qubit gate or reset
-            self.timelines[qubits[0]].append(TimelineGate("SN"))
+            self.timelines[qubits[0]].append(_SN)
 
     def finalize(self) -> None:
         pass

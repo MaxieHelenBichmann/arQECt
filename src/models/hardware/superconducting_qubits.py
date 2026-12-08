@@ -52,17 +52,26 @@ class SuperconductingQubitsModel(GateProcessor):
 
         self._neighborhoods: dict[int, dict[int, int]] = {q: {} for q in range(number_of_qubits)}  # qubit -> neighborhood (qubit -> lru_time_step)
         self._lru_time_step: int = 0
-        self._idle_time_steps: dict[int, float] = {q: 0 for q in range(number_of_qubits)}  # qubit -> idle time steps since last gate
+
+        max_degree = max(topology)
+        self._nr_slots_with_degree_ge: list[int] = [sum(count for degree, count in topology.items() if degree >= k) for k in range(max_degree + 2)]  # k -> number of slots with degree >= k
+        self._nr_qubits_with_size_ge: list[int] = [number_of_qubits] + [0] * (max_degree + 1)  # k -> number of qubits with neighborhood size >= k
+
+        self._clock: float = 0  # summed duration of all gates so far
+        self._last_busy: dict[int, float] = {q: 0 for q in range(number_of_qubits)}  # qubit -> clock at the end of its last gate
 
     def process(self, gate: stim.CircuitInstruction) -> None:
-        if stim.gate_data(gate.name).is_single_qubit_gate:
-            qubit = gate.targets_copy()[0].value
+        name = gate.name
+        targets = gate.targets_copy()
+        data = stim.gate_data(name)
 
-            data = stim.gate_data(gate.name)
+        if data.is_single_qubit_gate:
+            qubit = targets[0].value
+
             if data.produces_measurements:
                 self._update_idle_noise(self.gate_durations["MS"], qubit)
                 if self.noise_model.measurement_noise.gate_arguments:
-                    self.noisy_circuit.append(stim.CircuitInstruction(gate.name, gate.targets_copy(), self.noise_model.measurement_noise.gate_arguments, tag="meas"))
+                    self.noisy_circuit.append(stim.CircuitInstruction(name, targets, self.noise_model.measurement_noise.gate_arguments, tag="meas"))
                 else:
                     self.noisy_circuit.append(gate)
             else:
@@ -76,14 +85,17 @@ class SuperconductingQubitsModel(GateProcessor):
             if data.produces_measurements or data.is_reset:
                 self._qubit_steps[qubit] += 1
 
-        if stim.gate_data(gate.name).is_two_qubit_gate:
-            src_qubit = gate.targets_copy()[0].value
-            tgt_qubit = gate.targets_copy()[1].value
+        elif data.is_two_qubit_gate:
+            src_qubit = targets[0].value
+            tgt_qubit = targets[1].value
 
             self._update_idle_noise(self.gate_durations["EN"], src_qubit, tgt_qubit)
 
-            if src_qubit in self._neighborhoods[tgt_qubit] or self._fits((tgt_qubit, src_qubit)):  # Cache Hit or both have room in their neighborhoods
+            if src_qubit in self._neighborhoods[tgt_qubit]:  # Cache Hit
                 pass
+            elif self._fits((tgt_qubit, src_qubit)):  # both have room in their neighborhoods
+                self._nr_qubits_with_size_ge[len(self._neighborhoods[tgt_qubit]) + 1] += 1
+                self._nr_qubits_with_size_ge[len(self._neighborhoods[src_qubit]) + 1] += 1
             elif self._neighborhoods[src_qubit]: # prefer moving the target qubit to the place of the lru neighbor of src
                 oldest = min(self._neighborhoods[src_qubit].values())
                 lru_qubit = self._rng.choice([q for q, t in self._neighborhoods[src_qubit].items() if t == oldest])
@@ -107,9 +119,9 @@ class SuperconductingQubitsModel(GateProcessor):
         pass
     
     def _fits(self, grown: tuple[int, ...]) -> bool:
-        sizes = sorted((len(n) + grown.count(q) for q, n in self._neighborhoods.items()), reverse=True)
-        slots = sorted((d for d, count in self.topology.items() for _ in range(count)), reverse=True)
-        return all(s <= d for s, d in zip(sizes, slots))
+        # sorted sizes fit into sorted slots iff for every k: #(qubits with size >= k) <= #(slots with degree >= k)
+        new_sizes = [len(self._neighborhoods[q]) + 1 for q in grown]
+        return all(self._nr_qubits_with_size_ge[s] + new_sizes.count(s) <= self._nr_slots_with_degree_ge[s] for s in new_sizes)
 
     def _swap(self, qubit_a: int, qubit_b: int) -> None:
         a_neighborhood = self._neighborhoods[qubit_a]
@@ -140,15 +152,13 @@ class SuperconductingQubitsModel(GateProcessor):
 
     def _update_idle_noise(self, duration: float, *qubits: int) -> None:
         for q in qubits:
-            idle_time = self._idle_time_steps[q]
+            idle_time = self._clock - self._last_busy[q]
             if idle_time > 0:
                 self._add_noise(self.noise_model.idle_noise(idle_time), [q], "idle")
 
-        for q in self._idle_time_steps.keys():
-            if q in qubits:
-                self._idle_time_steps[q] = 0
-            else:
-                self._idle_time_steps[q] += duration
+        self._clock += duration
+        for q in qubits:
+            self._last_busy[q] = self._clock
 
     def _add_noise(self, channel: ErrorChannel, qubits: list[int], tag: NoiseTag) -> None:
         if channel.gate_name != "I":
@@ -167,7 +177,7 @@ class SuperconductingQubitsModel(GateProcessor):
             f"  hardware events: {self.hardware_events}",
             "  neighborhoods (qubit: lru time):",
             *(f"    {q:>3}: {dict(sorted(n.items()))}" for q, n in sorted(self._neighborhoods.items())),
-            f"  idle times: {self._idle_time_steps}",
+            f"  idle times: { {q: self._clock - t for q, t in self._last_busy.items()} }",
             "  noisy circuit:",
             "  ------- start -------",
             f"{self.noisy_circuit}",

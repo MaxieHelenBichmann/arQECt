@@ -11,9 +11,8 @@ It is a gate-centered representation, where each gate is a node in the graph, an
 from src.analysis.processor import GateProcessor
 import stim
 from dataclasses import dataclass, field
-from collections import defaultdict
 
-@dataclass
+@dataclass(slots=True)
 class DAGGate:
     qubits: tuple[int, ...]
     readout: bool = False
@@ -25,7 +24,7 @@ class DependencyDAG(GateProcessor):
     """A dependency DAG that tracks the dependencies between gates in a circuit."""
 
     def __init__(self) -> None:
-        self.dag: defaultdict[int, DAGGate] = {}
+        self.dag: dict[int, DAGGate] = {}
         self.depth: int = 0
         self._index = 0
 
@@ -37,7 +36,7 @@ class DependencyDAG(GateProcessor):
         for p in predecessors:
             self.dag[p].successors.add(self._index)
 
-        asap_time = max([self.dag[p].schedule_interval[0] for p in predecessors]) + 1 if predecessors else 1
+        asap_time = max(self.dag[p].schedule_interval[0] for p in predecessors) + 1 if predecessors else 1
         self.depth = max(self.depth, asap_time)
 
         self.dag[self._index] = DAGGate(qubits=qubits, readout=stim.gate_data(gate.name).produces_measurements, predecessors=predecessors, schedule_interval=(asap_time, None))
@@ -46,9 +45,9 @@ class DependencyDAG(GateProcessor):
         self._index += 1
 
     def finalize(self) -> None:
-        for i in sorted(self.dag.keys(), reverse=True):
-            alap_time = min([self.dag[s].schedule_interval[1] for s in self.dag[i].successors]) - 1 if self.dag[i].successors else self.depth
-            self.dag[i].schedule_interval = (self.dag[i].schedule_interval[0], alap_time)
+        for node in reversed(self.dag.values()):  # keys in index order (successors always higher index)
+            alap_time = min(self.dag[s].schedule_interval[1] for s in node.successors) - 1 if node.successors else self.depth
+            node.schedule_interval = (node.schedule_interval[0], alap_time)
 
     def __repr__(self) -> str:
         return f"DependencyDAG(nr_gates={len(self.dag)})"
