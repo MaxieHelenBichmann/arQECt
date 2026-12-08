@@ -66,7 +66,17 @@ def with_edges(model: SuperconductingQubitsModel, edges: dict[tuple[int, int], i
     for (a, b), time_step in edges.items():
         model._neighborhoods[a][b] = time_step
         model._neighborhoods[b][a] = time_step
+    sync_sizes(model)
     return model
+
+
+def sync_sizes(model: SuperconductingQubitsModel) -> None:
+    sizes = [len(n) for n in model._neighborhoods.values()]
+    model._nr_qubits_with_size_ge = [sum(s >= k for s in sizes) for k in range(len(model._nr_qubits_with_size_ge))]
+
+
+def idle_times(model: SuperconductingQubitsModel) -> dict[int, float]:
+    return {q: model._clock - t for q, t in model._last_busy.items()}
 
 
 # ---------------------------------------------------------------- construction
@@ -76,7 +86,7 @@ def test_every_qubit_starts_with_an_empty_neighborhood_and_no_idle_time():
     model = make_model(3, {2: 3})
 
     assert model._neighborhoods == {0: {}, 1: {}, 2: {}}
-    assert model._idle_time_steps == {0: 0, 1: 0, 2: 0}
+    assert idle_times(model) == {0: 0, 1: 0, 2: 0}
 
 
 # ---------------------------------------------------------------- single-qubit gates
@@ -144,6 +154,7 @@ def test_fits_checks_whether_neighborhood_sizes_can_be_assigned_to_the_topology(
     model = make_model(5, {3: 1, 2: 4})
     for qubit, size in enumerate([3, 2, 2, 2, 1]):
         model._neighborhoods[qubit] = {100 + i: 0 for i in range(size)}
+    sync_sizes(model)
 
     assert model._fits(grown) is expected
 
@@ -237,7 +248,7 @@ def test_no_idle_noise_without_idle_time():
 def test_idle_time_is_reset_for_used_qubits_and_kept_for_waiting_ones():
     model = run("H 0\nCX 0 1", 3, {1: 3})
 
-    assert model._idle_time_steps == {0: 0, 1: 0, 2: DURATIONS["SN"] + DURATIONS["EN"]}
+    assert idle_times(model) == {0: 0, 1: 0, 2: DURATIONS["SN"] + DURATIONS["EN"]}
 
 
 # ---------------------------------------------------------------- gate and hardware noise

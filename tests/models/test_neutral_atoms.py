@@ -147,6 +147,8 @@ def test_two_qubit_gate_in_different_pairs_moves_target_to_source_pair():
     model = NeutralAtomsModel(2, 1, NATIVE_GATES, make_noise_model())
     model._entanglement_zone[0][0] = 0
     model._entanglement_zone[1][1] = 1
+    model._pair_of.update({0: 0, 1: 1})
+    model._empty_pairs.clear()
     model._lru_time_step = 2
 
     model.process(stim.CircuitInstruction("CX", [0, 1]))
@@ -159,6 +161,8 @@ def test_two_qubit_gate_in_different_pairs_evicts_from_full_source_pair():
     model = NeutralAtomsModel(2, 1, NATIVE_GATES, make_noise_model())
     model._entanglement_zone[0].update({0: 0, 5: 1})
     model._entanglement_zone[1][1] = 2
+    model._pair_of.update({0: 0, 5: 0, 1: 1})
+    model._empty_pairs.clear()
     model._lru_time_step = 3
 
     model.process(stim.CircuitInstruction("CX", [0, 1]))
@@ -195,6 +199,7 @@ def test_single_qubit_gate_moves_qubit_from_entanglement_back_to_storage():
 def test_choose_pair_prefers_empty_pairs():
     model = NeutralAtomsModel(2, 1, NATIVE_GATES, make_noise_model())
     model._entanglement_zone[0].update({0: 0, 1: 1})
+    model._empty_pairs.discard(0)
 
     assert model._choose_pair() == 1
 
@@ -203,6 +208,7 @@ def test_choose_pair_prefers_pairs_with_fewer_qubits_over_older_qubits():
     model = NeutralAtomsModel(2, 1, NATIVE_GATES, make_noise_model())
     model._entanglement_zone[0].update({0: 0, 1: 1})
     model._entanglement_zone[1][2] = 5
+    model._empty_pairs.clear()
 
     assert model._choose_pair() == 1
 
@@ -211,6 +217,7 @@ def test_choose_pair_minimizes_summed_lru_times_of_evicted_qubits():
     model = NeutralAtomsModel(2, 1, NATIVE_GATES, make_noise_model())
     model._entanglement_zone[0].update({0: 5, 1: 6})
     model._entanglement_zone[1].update({2: 1, 3: 20})
+    model._empty_pairs.clear()
 
     assert model._choose_pair() == 0  # costs: 11 vs. 21
 

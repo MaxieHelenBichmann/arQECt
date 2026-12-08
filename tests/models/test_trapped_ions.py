@@ -125,6 +125,7 @@ def test_two_qubit_gate_in_different_zones_moves_target_to_source():
     model = TrappedIonsModel(2, 2, NATIVE_GATES, make_noise_model())
     model._zones[0][0] = 0
     model._zones[1][1] = 1
+    model._zone_of.update({0: 0, 1: 1})
     model._lru_time_step = 2
 
     model.process(stim.CircuitInstruction("CX", [0, 1]))
