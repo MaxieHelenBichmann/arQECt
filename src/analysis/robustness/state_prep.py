@@ -35,8 +35,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from itertools import combinations
-from math import comb
 
 import stim
 import numpy as np
@@ -128,19 +126,14 @@ class StatePreparationCircuitAnalyzer(MetricExtractor):
 
         e = len(error_mechanisms)
 
+        # fault sets of one weight, merged by their flip mask: (mask, index of last fired mechanism) -> accumulated probability
+        # (the last index lets the next weight add only mechanisms with a larger index --> each fault set exactly once)
+        layer = {(0, -1): no_fault}
+
         for weight in range(e + 1):
-            if comb(e, weight) > self.max_fault_sets:
-                break
-
             max_weight = weight
-            
-            for faults in combinations(range(e), weight):
-                prob, mask = no_fault, 0
-                for i in faults:
-                    odds, m = error_mechanisms[i]
-                    prob *= odds
-                    mask ^= m
 
+            for (mask, _), prob in layer.items():
                 total += prob
 
                 # discard rejected configurations
@@ -160,6 +153,17 @@ class StatePreparationCircuitAnalyzer(MetricExtractor):
 
             if failed > 0: # leading failure order = max_weight
                 break
+
+            # next weight: add one more fired mechanism to each fault set (number of extended fault sets bounded by max_fault_sets)
+            if sum(e - 1 - last for _, last in layer) > self.max_fault_sets:
+                break
+
+            next_layer = defaultdict(float)
+            for (mask, last), prob in layer.items():
+                for j in range(last + 1, e):
+                    odds, m = error_mechanisms[j]
+                    next_layer[(mask ^ m, j)] += prob * odds
+            layer = next_layer
 
 
         # not enumerated probability mass (fault sets with > max_weight faults) --> can be accepted / rejected , failed / successful (unknown) --> worst/best case bounds
