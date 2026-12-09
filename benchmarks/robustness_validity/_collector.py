@@ -1,4 +1,4 @@
-"""Collect analysis results (and run times) from the cheap proxy, the Detector-Error-Model-based approach and the Monte-Carlo-Sampling-based reference."""
+"""Collect analysis results (and run times) from the cheap proxy and the Monte-Carlo-Sampling-based reference."""
 
 import csv
 import time
@@ -12,14 +12,13 @@ from src.circuits.circuit import QECCircuit, GadgetType
 from src.models.hardware import HardwareModel
 
 from benchmarks._common_reference.ft_mc_analysis import _RUN_MONTE_CARLO
-from benchmarks._common_reference.ft_dem_analysis import _RUN_DETECTOR_ERROR_MODEL
 from benchmarks._common_reference.circuit_preparation import _PREPARE_CIRCUIT
 from benchmarks._common_reference.architecture_preparation import _PREPARE_HARDWARE
 from benchmarks._common_reference.abstract_execution import _RUN_ABSTRACTION
 from benchmarks._common_reference.ft_abstract_analysis import _RUN_ABSTRACT_ANALYSIS
 from benchmarks._common_reference.decoder_preparation import Decoder, _PREPARE_DECODER
 
-def collect(gadgets: list[GadgetType], circuit_dir: Path, config_dir: Path, results_dir: Path, max_qubits: int, max_shots: int, batch_size: int, max_rel_ci: float, max_rel_tail: float, max_fault_sets: int) -> None:
+def collect(gadgets: list[GadgetType], circuit_dir: Path, config_dir: Path, results_dir: Path, max_qubits: int, max_shots: int, batch_size: int, max_rel_ci: float, max_fault_sets: int) -> None:
     # collect different circuits (with their task group folder)
     circuits : dict[GadgetType, dict[str, tuple[Path, stim.Circuit]]] = {"StatePrep": {}, "Encoding": {}, "Syndrome": {}}
     for circuit_file in sorted(circuit_dir.glob("*/*/*.stim")):
@@ -101,17 +100,13 @@ def collect(gadgets: list[GadgetType], circuit_dir: Path, config_dir: Path, resu
                         print(f"[{variant}] Running monte carlo analysis of noisy {circuit_name} on {config["name"]} with {decoder_name}...")
                         mc_metrics = _RUN_MONTE_CARLO[gadget](circuit_data=qec_circuit, noisy_circuit=variant_circuit, decoder=decoder, max_shots=max_shots, batch_size=batch_size, max_rel_ci=max_rel_ci)
 
-                        print(f"[{variant}] Running detector error model analysis of noisy {circuit_name} on {config["name"]} with {decoder_name}...")
-                        dem_metrics = _RUN_DETECTOR_ERROR_MODEL[gadget](circuit_data=qec_circuit, noisy_circuit=variant_circuit, decoder=decoder, max_rel_tail=max_rel_tail, max_fault_sets=max_fault_sets)
-
-                        save_raw_results(results_dir / "raw" / variant.lower() / f"{config['name']}__{circuit_name}__{decoder_name}.csv", circuit_file, qec_circuit, variant, config, decoder_name, max_shots, batch_size, max_rel_ci, max_rel_tail, max_fault_sets, mc_metrics, dem_metrics, proxy_metrics)
+                        save_raw_results(results_dir / "raw" / variant.lower() / f"{config['name']}__{circuit_name}__{decoder_name}.csv", circuit_file, qec_circuit, variant, config, decoder_name, max_shots, batch_size, max_rel_ci, max_fault_sets, mc_metrics, proxy_metrics)
 
 
 def save_raw_results(file: Path, circuit_file: Path, circuit: QECCircuit, gadget: str, hw_config: dict, decoder: str,
-                     max_shots: int, batch_size: int, max_rel_ci: float, max_rel_tail: float, max_fault_sets: int, mc_metrics: dict, dem_metrics: dict, proxy_metrics: dict) -> None:
+                     max_shots: int, batch_size: int, max_rel_ci: float, max_fault_sets: int, mc_metrics: dict, proxy_metrics: dict) -> None:
     if not circuit.verification: # nothing to reject: rejection rate trivially 0 for all methods, not saved
         mc_metrics = {k: v for k, v in mc_metrics.items() if not k.startswith("rejection_rate")}
-        dem_metrics = {k: v for k, v in dem_metrics.items() if not k.startswith("rejection_rate")}
         proxy_metrics = {k: v for k, v in proxy_metrics.items() if not k.startswith("rejection_rate")}
 
     row = {
@@ -129,15 +124,14 @@ def save_raw_results(file: Path, circuit_file: Path, circuit: QECCircuit, gadget
         "config": hw_config["name"],
         "platform": hw_config["platform"],
         # analyses
-        "decoder": decoder, # decoder used by MC and DEM (the proxy assumes an ideal decoder)
+        "decoder": decoder, # decoder used by MC (the proxy assumes an ideal decoder)
         "max_shots": max_shots,
         "batch_size": batch_size,
         "max_rel_ci": max_rel_ci,
         "mc_shots": mc_metrics["shots"], # dynamically reached number of shots of the MC
-        "max_rel_tail": max_rel_tail,
         "max_fault_sets": max_fault_sets,
-        "max_weight": dem_metrics["max_weight"], # dynamically reached truncation weight of the DEM
-        **{f"{method}_{metric}": metrics.get(metric) for method, metrics in [("mc", mc_metrics), ("dem", dem_metrics), ("proxy", proxy_metrics)]
+        "proxy_max_weight": proxy_metrics["max_weight"], # dynamically reached truncation weight of the proxy
+        **{f"{method}_{metric}": metrics.get(metric) for method, metrics in [("mc", mc_metrics), ("proxy", proxy_metrics)]
            for metric in ["logical_error_rate", "logical_error_rate_ci_lower", "logical_error_rate_ci_upper", "logical_error_rate_lower", "logical_error_rate_upper",
                           "rejection_rate", "rejection_rate_ci_lower", "rejection_rate_ci_upper", "rejection_rate_lower", "rejection_rate_upper",
                           "syndrome_error_rate", "syndrome_error_rate_ci_lower", "syndrome_error_rate_ci_upper", "syndrome_error_rate_lower", "syndrome_error_rate_upper", "truncation_tail", "n_mechanisms", "wall_clock_s"]},

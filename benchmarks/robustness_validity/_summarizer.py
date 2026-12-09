@@ -1,8 +1,7 @@
-"""Summarize the agreement of the cheap proxy quality metrics with the Monte-Carlo-Sampling-based (MC) ground truth and the Detector-Error-Model-based (DEM) reference per gadget and decoder (of MC and DEM).
+"""Summarize the agreement of the cheap proxy quality metrics with the Monte-Carlo-Sampling-based (MC) ground truth per gadget and decoder (of MC).
 
 proxy: computationally cheap point estimate
 MC (ground truth): point estimate with a statistical 95% Wilson score confidence interval
-DEM (precise reference): point estimate (renormalized over the enumerated fault sets) with hard bounds (unknown outcome of the truncated fault sets)
 """
 
 import csv
@@ -21,18 +20,18 @@ METRICS = {
 }
 
 # reference methods the proxy is compared against: (column prefix, suffixes of its interval)
-REFERENCES = [("mc", "ci_lower", "ci_upper"), ("dem", "lower", "upper")]
+REFERENCES = [("mc", "ci_lower", "ci_upper")]
 
 
 def summarize(results_dir: Path) -> None:
-    """Per gadget, metric, decoder (of MC and DEM) and reference (MC, DEM): deviation of the proxy, share of runs inside the reference interval, ranking and speedup, read from the raw results."""
+    """Per gadget, metric, decoder (of MC) and reference (MC): deviation of the proxy, share of runs inside the reference interval, ranking and speedup, read from the raw results."""
     runs = load(results_dir)
 
     summary = []
     for gadget, metrics in METRICS.items():
         for metric in metrics:
             for decoder in _PREPARE_DECODER:
-                rows = [r for r in runs if r["gadget"] == gadget and r.get("decoder", "") == decoder and all(r.get(f"{method}_{metric}", "") != "" for method in ["proxy", "mc", "dem"])] # LER undefined if no shot accepted, older raw results have no proxy / decoder
+                rows = [r for r in runs if r["gadget"] == gadget and r.get("decoder", "") == decoder and all(r.get(f"{method}_{metric}", "") != "" for method in ["proxy", "mc"])] # LER undefined if no shot accepted, older raw results have no proxy / decoder
                 if not rows:
                     continue
                 column = lambda key: np.array([float(r[key]) for r in rows])
@@ -42,7 +41,7 @@ def summarize(results_dir: Path) -> None:
                 row = {
                     "gadget": gadget,
                     "metric": metric,
-                    "decoder": decoder, # decoder of MC and DEM (the proxy assumes an ideal decoder)
+                    "decoder": decoder, # decoder of MC (the proxy assumes an ideal decoder)
                     "n_runs": len(rows),
                     "n_mc_zero": int((column(f"mc_{metric}") == 0).sum()), # no failure sampled --> MC only gives an upper bound
                 }
@@ -54,12 +53,12 @@ def summarize(results_dir: Path) -> None:
                     row |= {
                         f"rel_deviation_{method}": np.median(np.abs(ratio - 1)) if len(ratio) else "", # median |proxy - reference| / reference
                         f"within_factor_2_{method}": np.mean((ratio >= 0.5) & (ratio <= 2)) if len(ratio) else "",
-                        f"inside_{method}": np.mean((proxy >= lo - 1e-12) & (proxy <= hi + 1e-12)), # proxy within MC CI / DEM bounds, tolerance: float rounding
+                        f"inside_{method}": np.mean((proxy >= lo - 1e-12) & (proxy <= hi + 1e-12)), # proxy within MC CI, tolerance: float rounding
                         f"rank_correlation_{method}": np.corrcoef(rank(proxy), rank(reference))[0, 1] if len(rows) > 1 else "", # Spearman: same ranking of the runs?
                         f"speedup_{method}": np.median(speedup) if len(speedup) else "", # reference time / proxy time per run
                     }
                 summary.append(row)
-                print(f"[{gadget}] {metric} ({decoder}): proxy inside MC CI for {row['inside_mc']:.0%}, inside DEM bounds for {row['inside_dem']:.0%} of {len(rows)} runs")
+                print(f"[{gadget}] {metric} ({decoder}): proxy inside MC CI for {row['inside_mc']:.0%} of {len(rows)} runs")
 
     if not summary:
         print("No runs with proxy results (older raw results), nothing to summarize")
