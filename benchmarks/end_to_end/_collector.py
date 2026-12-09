@@ -16,7 +16,7 @@ from benchmarks._common_reference.ft_mc_analysis import _RUN_MONTE_CARLO
 from benchmarks._common_reference.noise_injection import build_compiled_noisy_circuit
 
 from src.analysis.analyzer import CircuitAnalyzer, CircuitAnalysisResult
-from src.evaluation.evaluator import CircuitEvaluator
+from src.evaluation.evaluator import CircuitEvaluator, ALPHA
 from src.evaluation.costs import _ROBUSTNESS_EVALUATION, _cost_structure
 
 
@@ -76,6 +76,7 @@ def collect(platforms: list[str], gadgets: list[str], circuit_dir: Path, config_
                 abstract["structure_cost"] = _cost_structure(analysis.structural_metrics | analysis.execution_metrics, circuit.num_qubits)
                 abstract["robustness_cost"] = _ROBUSTNESS_EVALUATION[gadget](analysis.robustness_metrics)
                 abstract["score"] = CircuitEvaluator(abstract_hardware).evaluate(analysis)
+                abstract["alpha"] = ALPHA
 
                 # real costs:
                 for compiler in _RUN_COMPILER[platform]:

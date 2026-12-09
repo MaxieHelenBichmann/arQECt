@@ -23,6 +23,8 @@ from pathlib import Path
 import numpy as np
 from scipy.stats import rankdata
 
+from src.evaluation.evaluator import ALPHA
+
 # combined real costs robustness * time^alpha
 ALPHAS = [0.5, 1, 2]
 # targets in plot order, grouped by axis
@@ -70,6 +72,8 @@ def summarize(results_dir: Path) -> None:
         circuit = {"group": meta["group"], "family": meta["group"].split("/")[0], "num_qubits": int(meta["num_qubits"]), "N_2q": int(meta["N_2q"]),
                    **{name: values.get(("abstract", name)) for hypotheses in PREDICTORS.values() for name in hypotheses if name not in ("N_2q", "num_qubits")},  # from the metadata
                    "robustness": p, "robustness_lo": p_lo, "robustness_hi": p_hi, "time": t, "time_lo": t, "time_hi": t}
+        if circuit["robustness_cost"] is not None and circuit["structure_cost"] is not None:  # score with the current ALPHA (no rerun needed after changing it)
+            circuit["score"] = circuit["robustness_cost"] + ALPHA * circuit["structure_cost"]
         for a in ALPHAS:
             circuit.update({f"combined_{a}": p * t ** a, f"combined_{a}_lo": p_lo * t ** a, f"combined_{a}_hi": p_hi * t ** a})
         strata[(meta["platform"], meta["config"], meta["compiler"], meta["decoder"])][meta["circuit"]] = circuit
