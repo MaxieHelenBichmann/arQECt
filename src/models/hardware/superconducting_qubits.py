@@ -89,8 +89,6 @@ class SuperconductingQubitsModel(GateProcessor):
             src_qubit = targets[0].value
             tgt_qubit = targets[1].value
 
-            self._update_idle_noise(self.gate_durations["EN"], src_qubit, tgt_qubit)
-
             if src_qubit in self._neighborhoods[tgt_qubit]:  # Cache Hit
                 pass
             elif self._fits((tgt_qubit, src_qubit)):  # both have room in their neighborhoods
@@ -109,6 +107,7 @@ class SuperconductingQubitsModel(GateProcessor):
             self._neighborhoods[tgt_qubit][src_qubit] = self._lru_time_step
             self._lru_time_step += 1
 
+            self._update_idle_noise(self.gate_durations["EN"], src_qubit, tgt_qubit)
             self.noisy_circuit.append(gate)
             self._add_noise(self.noise_model.two_qubit_gate_noise, [src_qubit, tgt_qubit], "2q")
 
@@ -147,6 +146,7 @@ class SuperconductingQubitsModel(GateProcessor):
         }
 
         self.hardware_events.virtual_swap.append(((qubit_a, self._qubit_steps[qubit_a]), (qubit_b, self._qubit_steps[qubit_b])))
+        self._update_idle_noise(self.gate_durations["HW"], qubit_a, qubit_b)
         self._add_noise(self.noise_model.hardware_event_noise, [qubit_a], "hw")
         self._add_noise(self.noise_model.hardware_event_noise, [qubit_b], "hw")
 

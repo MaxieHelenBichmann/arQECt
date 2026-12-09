@@ -10,7 +10,7 @@ from itertools import combinations_with_replacement
 from collections import defaultdict
 
 
-from src.models.hardware import HardwareModel, TrappedIonsModel, SuperconductingQubitsModel, NeutralAtomsModel
+from src.models.hardware import HardwareModel, TrappedIonsModel, NeutralAtomsModel
 
 if TYPE_CHECKING:
     from src.structure.dependency_dag import DependencyDAG
@@ -57,15 +57,12 @@ class DependencyDAGAnalyzer(MetricExtractor):
             depth_2q[i] = d + (len(g.qubits) == 2)
         return max(depth_2q.values(), default=0)
     
-    def _critical_path_duration(self) -> float | None: # in unit of given durations
+    def _critical_path_duration(self) -> float: # in unit of given durations
         """Longest dependency chain weighted by the hardware's gate durations.
 
         Range [0, inf), in the same time unit as the gate durations; 0 for an empty circuit.
-        Lower is better. This is a runtime lower bound for the given DAG, ignoring routing and shared resources.
-        Returns None for hardware without gate durations (currently trapped ions and neutral atoms).
+        Lower is better. This is a runtime lower bound for the given DAG, ignoring routing (hardware events) and shared resources.
         """
-        if not isinstance(self.hw, SuperconductingQubitsModel):
-            return None
         finish: dict[int, float] = {}
         for i in sorted(self.dag.dag):
             g = self.dag.dag[i]

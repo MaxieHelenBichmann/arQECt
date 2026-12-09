@@ -8,6 +8,8 @@ It uses zone entry, eviction and certain movements within a zone of the atoms as
 
 All atoms are assumed to start in the storage zone.
 
+Idle noise is accumulated on a serial clock (summed duration of all gates and hardware events), so hardware events interrupt the idling of the moved atoms.
+
 Different hardware-architectures can be modeled by varying the capacity of the zones, and it is planned to support disallowing single-qubit gates in the storage zone. Concrete topology constrains are however not modelled, as an average movement cost is used.
 """
 import random
@@ -15,7 +17,7 @@ from collections import defaultdict
 from src.analysis.processor import GateProcessor
 from src.models.noise.noise import ErrorChannel, NoiseModel
 import stim
-from src.models.common import HardwareEventLocation, NoiseTag
+from src.models.common import GateKind, HardwareEventLocation, NoiseTag
 
 from dataclasses import dataclass, field
 
@@ -31,18 +33,21 @@ class NeutralAtomsHardwareEvents: # no order
 # TODO: does this 1q/2q gate distinction make sense here on this level, bc probably the 2q gates are will be decomposed into 1q and 2q gates during compilation, aka they aren't reused in the ent zone anyway?
 
 class NeutralAtomsModel(GateProcessor):
-    def __init__(self, entanglement_zone_capacity: int, readout_zone_capacity: int, native_gates: set[str], noise_model: NoiseModel | None = None, seed: int = 42):
+    def __init__(self, entanglement_zone_capacity: int, readout_zone_capacity: int, native_gates: set[str], noise_model: NoiseModel | None = None, seed: int = 42, gate_durations: dict[GateKind, float] | None = None):
         # entanglement_zone_capacity in qubit PAIRS
         # assume that storage_zone_capacity >= qubits in the circuit
         if entanglement_zone_capacity < 1:
             raise ValueError("Entanglement zone capacity must be at least 1.")
         if readout_zone_capacity < 1:
             raise ValueError("Readout zone capacity must be at least 1.")
+        if gate_durations is not None and not all(duration >= 0 for duration in gate_durations.values()):
+            raise ValueError("All gate durations must be positive.")
 
         self.entanglement_zone_capacity: int = entanglement_zone_capacity
         self.readout_zone_capacity: int = readout_zone_capacity
         self.noise_model: NoiseModel = noise_model if noise_model is not None else NoiseModel.empty()
         self.native_gates : set[str] = native_gates
+        self.gate_durations: dict[GateKind, float] = gate_durations if gate_durations is not None else {"SN": 0, "MS": 0, "EN": 0, "HW": 0} # needed for idle noise
         self._rng: random.Random = random.Random(seed)
         self.hardware_events: NeutralAtomsHardwareEvents = NeutralAtomsHardwareEvents()
 
@@ -57,6 +62,9 @@ class NeutralAtomsModel(GateProcessor):
         self._empty_pairs: set[int] = set(range(self.entanglement_zone_capacity)) # pair_ids of pairs without qubits (optim)
         self._lru_time_step: int = 0
 
+        self._clock: float = 0  # summed duration of all gates and hardware events so far
+        self._last_busy: defaultdict[int, float] = defaultdict(float)  # qubit -> clock at the end of its last gate or hardware event
+
     def process(self, gate: stim.CircuitInstruction) -> None:
         """Executes a gate on the neutral atoms model, extracting the execution proxy (zone entries and evictions) and constructing a noisy circuit on its basis."""
         name = gate.name
@@ -68,6 +76,7 @@ class NeutralAtomsModel(GateProcessor):
 
             if data.produces_measurements:
                 self._add_to_readout_zone(qubit)
+                self._update_idle_noise(self.gate_durations["MS"], qubit)
 
                 if self.noise_model.measurement_noise.gate_arguments:
                     self.noisy_circuit.append(stim.CircuitInstruction(name, targets, self.noise_model.measurement_noise.gate_arguments, tag="meas"))
@@ -75,6 +84,7 @@ class NeutralAtomsModel(GateProcessor):
                     self.noisy_circuit.append(gate)
             else:
                 self._add_to_storage_zone(qubit)
+                self._update_idle_noise(self.gate_durations["SN"], qubit)
 
                 self.noisy_circuit.append(gate)
                 if data.is_reset:
@@ -120,6 +130,7 @@ class NeutralAtomsModel(GateProcessor):
                 self._add_qubit_to_entanglement_pair(src_qubit, pair_id)
                 self._add_qubit_to_entanglement_pair(tgt_qubit, pair_id)
 
+            self._update_idle_noise(self.gate_durations["EN"], src_qubit, tgt_qubit)
             self.noisy_circuit.append(gate)
             self._add_noise(self.noise_model.two_qubit_gate_noise, [src_qubit, tgt_qubit], "2q")
 
@@ -134,6 +145,7 @@ class NeutralAtomsModel(GateProcessor):
             lru_qubit = min(self._entanglement_zone[pair_id], key=self._entanglement_zone[pair_id].__getitem__)
             del self._entanglement_zone[pair_id][lru_qubit]
             del self._pair_of[lru_qubit]
+            self._update_idle_noise(self.gate_durations["HW"], lru_qubit)
             self._add_noise(self.noise_model.hardware_event_noise, [lru_qubit], "hw")
             self.hardware_events.storage_entanglement.append((lru_qubit, self._qubit_steps[lru_qubit]))
 
@@ -154,6 +166,7 @@ class NeutralAtomsModel(GateProcessor):
         self._empty_pairs.discard(pair_id)
         self._lru_time_step += 1
 
+        self._update_idle_noise(self.gate_durations["HW"], qubit)
         self._add_noise(self.noise_model.hardware_event_noise, [qubit], "hw")
 
     def _add_to_readout_zone(self, qubit: int) -> None:
@@ -166,6 +179,7 @@ class NeutralAtomsModel(GateProcessor):
         if len(self._readout_zone) >= self.readout_zone_capacity:
             lru_qubit = next(iter(self._readout_zone)) # exploit lru order
             del self._readout_zone[lru_qubit]
+            self._update_idle_noise(self.gate_durations["HW"], lru_qubit)
             self._add_noise(self.noise_model.hardware_event_noise, [lru_qubit], "hw")
             self.hardware_events.storage_readout.append((lru_qubit, self._qubit_steps[lru_qubit]))
 
@@ -180,6 +194,7 @@ class NeutralAtomsModel(GateProcessor):
 
         self._readout_zone[qubit] = self._lru_time_step
         self._lru_time_step += 1
+        self._update_idle_noise(self.gate_durations["HW"], qubit)
         self._add_noise(self.noise_model.hardware_event_noise, [qubit], "hw")
 
     def _add_to_storage_zone(self, qubit: int) -> None:
@@ -195,7 +210,18 @@ class NeutralAtomsModel(GateProcessor):
         else:
             return
 
+        self._update_idle_noise(self.gate_durations["HW"], qubit)
         self._add_noise(self.noise_model.hardware_event_noise, [qubit], "hw")
+
+    def _update_idle_noise(self, duration: float, *qubits: int) -> None:
+        for q in qubits:
+            idle_time = self._clock - self._last_busy[q]
+            if idle_time > 0:
+                self._add_noise(self.noise_model.idle_noise(idle_time), [q], "idle")
+
+        self._clock += duration
+        for q in qubits:
+            self._last_busy[q] = self._clock
 
     def _choose_pair(self) -> int:
         if self._empty_pairs:
@@ -218,17 +244,19 @@ class NeutralAtomsModel(GateProcessor):
     def __repr__(self) -> str:
         return (
             f"NeutralAtomsModel(entanglement_zone_capacity={self.entanglement_zone_capacity}, "
-            f"readout_zone_capacity={self.readout_zone_capacity})"
+            f"readout_zone_capacity={self.readout_zone_capacity}, gate_durations={self.gate_durations})"
         )
 
     def __str__(self) -> str:
         lines = [
             f"NeutralAtomsModel with {self.entanglement_zone_capacity} entanglement pairs and a readout zone of capacity {self.readout_zone_capacity}:",
+            f"  gate durations: {self.gate_durations}",
             f"  hardware events: {self.hardware_events}",
             "  entanglement zone (qubit: lru time):",
             *(f"    pair {i:>3}: {dict(sorted(pair.items()))}" for i, pair in enumerate(self._entanglement_zone)),
             f"  readout zone (qubit: lru time): {dict(sorted(self._readout_zone.items()))}",
             "  storage zone: all other qubits",
+            f"  idle times: { {q: self._clock - t for q, t in self._last_busy.items()} }",
             "  noisy circuit:",
             "  ------- start -------",
             f"{self.noisy_circuit}",
