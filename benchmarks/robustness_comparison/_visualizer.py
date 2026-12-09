@@ -1,8 +1,10 @@
 """Plot the agreement of the truncation methods of the DEM fault enumeration with the DEM reference and their speedups, one panel per gadget and metric in each plot.
 
-tradeoff.png:  accuracy vs cost, median |method / reference - 1| vs median speedup (reference time / method time) per method and decoder (interquartile ranges as error bars)
-ratios.png:    distribution of method / reference per method and decoder (box plot)
-distance.png:  method / reference vs code distance, median and interquartile range per method (all decoders)
+tradeoff.png:  accuracy vs cost, median |method / reference - 1| vs median speedup (reference time / method time) per method, every run as a faint point
+ratios.png:    distribution of |method / reference - 1| per method (box plot)
+distance.png:  |method / reference - 1| vs code distance, median and interquartile range per method
+runs of all decoders pooled in every plot
+deviations on a symlog axis (linear below LINTHRESH, log above), the methods never exceed the reference and many runs agree exactly
 """
 
 from pathlib import Path
@@ -14,24 +16,22 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
+from matplotlib.ticker import FuncFormatter, NullFormatter
 
 from benchmarks._common_reference.plotting import SURFACE, TEXT, TEXT_SECONDARY, MUTED, GRID, SERIES, REFERENCE
 from benchmarks.robustness_comparison._summarizer import load, METRICS
 from benchmarks.robustness_comparison._collector import METHODS
-from benchmarks._common_reference.decoder_preparation import _PREPARE_DECODER
 
 BASELINE = "#c3c2b7"
 METHOD_COLORS = {"tail": SERIES, "lead1": "#13917f", "lead2": "#86a01b", "conv": "#9c2fae"}
-DECODER_MARKERS = ["o", "s"]
-DECODER_HATCHES = ["", "////"]
 # panel position (row, column) per gadget and metric, the legend in the free cell
 POSITIONS = {("StatePrep", "logical_error_rate"): (0, 0), ("StatePrep", "rejection_rate"): (1, 0), ("Encoding", "logical_error_rate"): (0, 1),
              ("Syndrome", "logical_error_rate"): (0, 2), ("Syndrome", "syndrome_error_rate"): (1, 2)}
 LEGEND = (1, 1)
+LINTHRESH = 1e-4 # [%], deviations below are drawn linearly (exact agreement at 0)
 LABELS = {
     "StatePrep": "State preparation", "Encoding": "Encoding", "Syndrome": "Syndrome extraction",
     "logical_error_rate": "logical error rate", "rejection_rate": "rejection rate", "syndrome_error_rate": "syndrome error rate",
-    "BeliefPropOrdStat": "BP-OSD", "Tesseract": "Tesseract",
     "tail": "tail", "lead1": "lead+1", "lead2": "lead+2", "conv": "conv", "ref": "reference",
 }
 
@@ -39,7 +39,7 @@ LABELS = {
 def visualize(results_dir: Path) -> None:
     runs = load(results_dir)
 
-    # one panel per gadget and metric: runs of all decoders with a positive reference (ratio defined) and all methods available
+    # one panel per gadget and metric: runs of all decoders (pooled) with a positive reference (ratio defined) and all methods available
     panels = []
     for gadget, metrics in METRICS.items():
         for metric in metrics:
@@ -63,58 +63,56 @@ def ratio(rows: list[dict], method: str, metric: str) -> np.ndarray:
 
 
 def plot_tradeoff(panels: list, file: Path) -> None:
-    """Median deviation from the reference (y) vs median speedup over the reference (x) per method (color) and decoder (marker)."""
+    """Median deviation from the reference (y) vs median speedup over the reference (x) per method (color)."""
     fig, axes = grid(panels)
     for ax, (gadget, metric, rows) in zip(axes, panels):
-        for g, decoder in enumerate(_PREPARE_DECODER):
-            dec_rows = [r for r in rows if r["decoder"] == decoder]
-            if not dec_rows:
-                continue
-            for method in METHODS:
-                deviation = 100 * np.abs(ratio(dec_rows, method, metric) - 1)
-                speedup = np.array([float(r["ref_wall_clock_s"]) / float(r[f"{method}_wall_clock_s"]) for r in dec_rows])
-                x, y = np.median(speedup), np.median(deviation)
-                ax.errorbar(x, y, xerr=[[x - np.percentile(speedup, 25)], [np.percentile(speedup, 75) - x]], yerr=[[y - np.percentile(deviation, 25)], [np.percentile(deviation, 75) - y]],
-                            fmt=DECODER_MARKERS[g], color=METHOD_COLORS[method], markersize=7, elinewidth=1, capsize=2, alpha=0.85, zorder=5)
+        for i, method in enumerate(METHODS):
+            deviation = 100 * np.abs(ratio(rows, method, metric) - 1)
+            speedup = np.array([float(r["ref_wall_clock_s"]) / float(r[f"{method}_wall_clock_s"]) for r in rows])
+            ax.scatter(speedup, deviation, color=METHOD_COLORS[method], s=6, alpha=0.3, linewidth=0, zorder=2) # every run, faint behind the median
+            x, y = np.median(speedup), np.median(deviation)
+            ax.plot(x, y, "o", color=METHOD_COLORS[method], markersize=13 - 2.5 * i, alpha=0.9, markeredgecolor=SURFACE, markeredgewidth=0.8, zorder=5 + i) # shrinking and stacked, coinciding medians stay visible
         ax.set_xscale("log")
+        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}×")) # plain speedups instead of 2×10⁰ etc. on short log ranges
+        ax.xaxis.set_minor_formatter(NullFormatter())
         ax.set_xlabel("speedup over the reference (reference time / method time)")
+        ax.set_yscale("symlog", linthresh=LINTHRESH)
+        ax.set_ylim(bottom=-LINTHRESH / 2) # deviations are never negative, keep 0 just above the axis
         ax.set_ylabel("|method / reference − 1| [%]")
         ax.set_title(f"{LABELS[gadget]}: {LABELS[metric]} ({len(rows)} runs)", color=TEXT, fontsize=10, pad=8)
         style(ax)
-    finish(fig, axes, "Accuracy vs speedup of the truncation methods (median, interquartile range)", legend_handles(markers=True), file)
+    finish(fig, axes, "Accuracy vs speedup of the truncation methods (median, every run faint)", legend_handles(), file)
 
 
 def plot_ratios(panels: list, file: Path) -> None:
-    """Box plot of method / reference per method (color) and decoder (hatch), next to each other."""
+    """Box plot of |method / reference - 1| per method (color)."""
     fig, axes = grid(panels)
-    width = 0.8 / len(_PREPARE_DECODER)
     for ax, (gadget, metric, rows) in zip(axes, panels):
-        ax.axhline(1, color=REFERENCE, linewidth=2, zorder=1)
+        ax.axhline(0, color=REFERENCE, linewidth=2, zorder=1)
         for i, method in enumerate(METHODS):
-            for g, decoder in enumerate(_PREPARE_DECODER):
-                values = ratio([r for r in rows if r["decoder"] == decoder], method, metric)
-                if not len(values):
-                    continue
-                box = ax.boxplot(values, positions=[i + (g - (len(_PREPARE_DECODER) - 1) / 2) * width], widths=0.9 * width, patch_artist=True,
-                                 medianprops=dict(color=TEXT, linewidth=1.2), whiskerprops=dict(color=MUTED), capprops=dict(color=MUTED),
-                                 flierprops=dict(marker=".", markersize=3, markerfacecolor=METHOD_COLORS[method], markeredgecolor="none", alpha=0.6))
-                box["boxes"][0].set(facecolor=METHOD_COLORS[method], alpha=0.7, hatch=DECODER_HATCHES[g], edgecolor=SURFACE)
+            values = 100 * np.abs(ratio(rows, method, metric) - 1)
+            box = ax.boxplot(values, positions=[i], widths=0.6, patch_artist=True,
+                             medianprops=dict(color=TEXT, linewidth=1.2), whiskerprops=dict(color=MUTED), capprops=dict(color=MUTED),
+                             flierprops=dict(marker=".", markersize=3, markerfacecolor=METHOD_COLORS[method], markeredgecolor="none", alpha=0.6))
+            box["boxes"][0].set(facecolor=METHOD_COLORS[method], alpha=0.7, edgecolor=SURFACE)
         ax.set_xticks(range(len(METHODS)), [LABELS[m] for m in METHODS])
-        ax.set_ylabel("method / reference")
+        ax.set_yscale("symlog", linthresh=LINTHRESH)
+        ax.set_ylim(bottom=-LINTHRESH / 2) # deviations are never negative, keep 0 just above the axis
+        ax.set_ylabel("|method / reference − 1| [%]")
         ax.set_title(f"{LABELS[gadget]}: {LABELS[metric]} ({len(rows)} runs)", color=TEXT, fontsize=10, pad=8)
         style(ax)
-    finish(fig, axes, "Deviation of the truncation methods from the reference per run", legend_handles(markers=False), file)
+    finish(fig, axes, "Deviation of the truncation methods from the reference per run", legend_handles(reference=True), file)
 
 
 def plot_distance(panels: list, file: Path) -> None:
-    """Median method / reference (line) and interquartile range (band) per code distance and method (color), all decoders."""
+    """Median |method / reference - 1| (line) and interquartile range (band) per code distance and method (color)."""
     fig, axes = grid(panels)
     for ax, (gadget, metric, rows) in zip(axes, panels):
-        ax.axhline(1, color=REFERENCE, linewidth=2, zorder=1)
+        ax.axhline(0, color=REFERENCE, linewidth=2, zorder=1)
         distance = np.array([int(r["distance"]) for r in rows])
         distances = sorted(set(distance))
         for i, method in enumerate(METHODS):
-            values = ratio(rows, method, metric)
+            values = 100 * np.abs(ratio(rows, method, metric) - 1)
             x = np.array(distances) + (i - (len(METHODS) - 1) / 2) * 0.08 # dodged, methods often agree
             ax.plot(x, [np.median(values[distance == d]) for d in distances], marker="o", markersize=4, color=METHOD_COLORS[method], linewidth=1.5, zorder=4)
             ax.fill_between(x, [np.percentile(values[distance == d], 25) for d in distances], [np.percentile(values[distance == d], 75) for d in distances],
@@ -122,10 +120,12 @@ def plot_distance(panels: list, file: Path) -> None:
         ax.set_xticks(distances, [f"{d}\n({(distance == d).sum()})" for d in distances])
         ax.set_xlim(distances[0] - 0.5, distances[-1] + 0.5) # dodge stays small for a single distance
         ax.set_xlabel("code distance (runs)")
-        ax.set_ylabel("method / reference")
+        ax.set_yscale("symlog", linthresh=LINTHRESH)
+        ax.set_ylim(bottom=-LINTHRESH / 2) # deviations are never negative, keep 0 just above the axis
+        ax.set_ylabel("|method / reference − 1| [%]")
         ax.set_title(f"{LABELS[gadget]}: {LABELS[metric]}", color=TEXT, fontsize=10, pad=8)
         style(ax)
-    finish(fig, axes, "Deviation of the truncation methods from the reference vs code distance (median, interquartile range)", legend_handles(markers=None), file)
+    finish(fig, axes, "Deviation of the truncation methods from the reference vs code distance (median, interquartile range)", legend_handles(reference=True, band=True), file)
 
 
 def grid(panels: list):
@@ -138,16 +138,13 @@ def grid(panels: list):
     return fig, [axes[position] for position in used]
 
 
-def legend_handles(markers: bool | None) -> list:
-    """Methods (color), decoders (marker / hatch, none for plots pooling the decoders), reference."""
+def legend_handles(reference: bool = False, band: bool = False) -> list:
+    """Methods (color), interquartile range band, reference line."""
     handles = [Patch(facecolor=METHOD_COLORS[m], label=LABELS[m]) for m in METHODS]
-    if markers is True:
-        handles += [Line2D([], [], marker=DECODER_MARKERS[g], color=MUTED, linestyle="none", label=LABELS[d]) for g, d in enumerate(_PREPARE_DECODER)]
-    elif markers is False:
-        handles += [Patch(facecolor=MUTED, alpha=0.7, hatch=DECODER_HATCHES[g], edgecolor=SURFACE, label=LABELS[d]) for g, d in enumerate(_PREPARE_DECODER)]
-        handles.append(Line2D([], [], color=REFERENCE, linewidth=2, label="reference (ratio 1)"))
-    else:
-        handles.append(Line2D([], [], color=REFERENCE, linewidth=2, label="reference (ratio 1)"))
+    if band:
+        handles.append(Patch(facecolor=MUTED, alpha=0.3, linewidth=0, label="interquartile range (25–75 %)"))
+    if reference:
+        handles.append(Line2D([], [], color=REFERENCE, linewidth=2, label="reference (deviation 0)"))
     return handles
 
 
