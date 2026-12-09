@@ -13,7 +13,7 @@ LOGICALS = [stim.PauliString(s) for s in (CODE_DIR / "logicals.txt").read_text()
 LOGICAL_OPERATORS = [(LOGICALS[0], LOGICALS[1])]
 PREP = stim.Circuit.from_file(CODE_DIR / "zero_non_ft_preparation/steane-code--non-ft-zero-opt.stim")
 FT_PREP = stim.Circuit.from_file(CODE_DIR / "zero_ft_preparation/steane-code--ft-zero-heuristic-heuristic.stim")
-DURATIONS: dict[GateKind, float] = {"SN": 1.0, "EN": 2.0, "MS": 5.0}
+DURATIONS: dict[GateKind, float] = {"SN": 1.0, "EN": 2.0, "MS": 5.0, "HW": 3.0}
 MAX_FAULT_SETS = 1_000_000
 
 

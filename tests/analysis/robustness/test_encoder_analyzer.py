@@ -11,7 +11,7 @@ CODE_DIR = pathlib.Path(__file__).parents[3] / "data/circuits/steane-code"
 STABILIZERS = [stim.PauliString(s) for s in (CODE_DIR / "stabilizers.txt").read_text().split()]
 ENCODERS = sorted((CODE_DIR / "encoding").glob("*.stim"))
 STANDARD = stim.Circuit.from_file(CODE_DIR / "encoding/steane-code--standard-encoding.stim")
-DURATIONS: dict[GateKind, float] = {"SN": 1.0, "EN": 2.0, "MS": 5.0}
+DURATIONS: dict[GateKind, float] = {"SN": 1.0, "EN": 2.0, "MS": 5.0, "HW": 3.0}
 MAX_FAULT_SETS = 1_000_000
 
 

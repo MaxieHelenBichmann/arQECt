@@ -13,7 +13,7 @@ STEANE = stim.Circuit((pathlib.Path(__file__).parents[2] / "data/circuits/steane
 NATIVE_GATES: set[str] = {"CX", "H", "S", "M", "R"}
 STEANE_MEASURED = STEANE + stim.Circuit("M 0 1 2 3 4 5 6")
 
-DURATIONS: dict[GateKind, float] = {"SN": 1.0, "EN": 2.0, "MS": 5.0}
+DURATIONS: dict[GateKind, float] = {"SN": 1.0, "EN": 2.0, "MS": 5.0, "HW": 3.0}
 T1_T2 = (1000.0, 800.0)  # in units of the gate durations
 
 
@@ -259,7 +259,9 @@ def test_swap_noise_is_applied_to_both_swapped_qubits_before_the_gate():
 
     expected = stim.Circuit("CX 0 1")
     expected += idle(model, 2, DURATIONS["EN"])
-    expected += stim.Circuit("DEPOLARIZE1[hw](0.01) 1 2\nCX 0 2")
+    expected += stim.Circuit("DEPOLARIZE1[hw](0.01) 1 2")
+    expected += idle(model, 0, DURATIONS["HW"])  # src idles while the swap is executed
+    expected += stim.Circuit("CX 0 2")
     assert model.noisy_circuit == expected
 
 

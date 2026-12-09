@@ -11,7 +11,7 @@ from src.structure.qubit_timelines import QubitTimelines
 
 STEANE = stim.Circuit((pathlib.Path(__file__).parents[3] / "data/circuits/steane_example.stim").read_text())
 NATIVE_GATES: set[str] = {"CX", "H", "M", "R"}
-DURATIONS: dict[GateKind, float] = {"SN": 1.0, "EN": 2.0, "MS": 5.0}
+DURATIONS: dict[GateKind, float] = {"SN": 1.0, "EN": 2.0, "MS": 5.0, "HW": 3.0}
 
 # timelines: 0: EN(1) EN(2) EN(1) SN MS SN | 1: EN(0) EN(0) MS | 2: EN(0)
 CIRCUIT = "CX 0 1\nCX 0 2\nCX 0 1\nH 0\nM 0\nH 0\nM 1"

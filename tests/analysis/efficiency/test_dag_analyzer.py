@@ -11,7 +11,7 @@ from src.structure.dependency_dag import DependencyDAG
 
 STEANE = stim.Circuit((pathlib.Path(__file__).parents[3] / "data/circuits/steane_example.stim").read_text())
 NATIVE_GATES: set[str] = {"CX", "H", "M", "R"}
-DURATIONS: dict[GateKind, float] = {"SN": 1.0, "EN": 2.0, "MS": 5.0}
+DURATIONS: dict[GateKind, float] = {"SN": 1.0, "EN": 2.0, "MS": 5.0, "HW": 3.0}
 
 # 0: H 0 (1,1) | 1: CX 0 1 (2,2) | 2: H 1 (3,3) | 3: H 1 (4,4) | 4: H 2 (1,3) | 5: CX 2 3 (2,4)   (asap, alap)
 CIRCUIT = "H 0\nCX 0 1\nH 1\nH 1\nH 2\nCX 2 3"
@@ -55,9 +55,14 @@ def test_critical_path_duration_uses_superconducting_gate_durations():
     assert analyze("R 0\nCX 0 1\nM 1", sc())["critical_path_duration"] == 8.0
 
 
-def test_critical_path_duration_is_none_without_gate_durations():
-    assert analyze(CIRCUIT, TrappedIonsModel(2, 1, NATIVE_GATES))["critical_path_duration"] is None
-    assert analyze(CIRCUIT, NeutralAtomsModel(1, 1, NATIVE_GATES))["critical_path_duration"] is None
+def test_critical_path_duration_uses_trapped_ion_and_neutral_atom_gate_durations():
+    assert analyze(CIRCUIT, TrappedIonsModel(2, 1, NATIVE_GATES, gate_durations=DURATIONS))["critical_path_duration"] == 5.0
+    assert analyze(CIRCUIT, NeutralAtomsModel(1, 1, NATIVE_GATES, gate_durations=DURATIONS))["critical_path_duration"] == 5.0
+
+
+def test_critical_path_duration_is_zero_without_gate_durations():
+    assert analyze(CIRCUIT, TrappedIonsModel(2, 1, NATIVE_GATES))["critical_path_duration"] == 0.0
+    assert analyze(CIRCUIT, NeutralAtomsModel(1, 1, NATIVE_GATES))["critical_path_duration"] == 0.0
 
 
 def test_scheduling_slack():

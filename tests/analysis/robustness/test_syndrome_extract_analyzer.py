@@ -14,7 +14,7 @@ LOGICAL_OPERATORS = [(LOGICALS[0], LOGICALS[1])]
 EXTRACTORS = sorted((CODE_DIR / "syndrome_extraction").glob("*.stim"))
 ALPHA = stim.Circuit.from_file(CODE_DIR / "syndrome_extraction/steane-code--alphasyndrome-schedule-bp-osd-on-the-4-8-8-lattice.stim")
 N = 7  # data qubits 0..6, ancillas 7..12
-DURATIONS: dict[GateKind, float] = {"SN": 1.0, "EN": 2.0, "MS": 5.0}
+DURATIONS: dict[GateKind, float] = {"SN": 1.0, "EN": 2.0, "MS": 5.0, "HW": 3.0}
 MAX_FAULT_SETS = 1_000_000
 
 
