@@ -10,3 +10,4 @@ architecture:
     measurement: ["Measurement", [0.003]]
     reset: ["BitFlip", [0.001]]
     hardware_event: ["Depolarize", [0.0001]]
+    idle: ["ThermalRelaxation", [1000000, 10000]] # in compiler timesteps (~100 us): T1 ~ 100 s (hyperfine qubit), T2 ~ 1 s; only used for the compiled reference
