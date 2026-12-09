@@ -3,7 +3,7 @@
 tradeoff.png:  accuracy vs cost, median |method / reference - 1| vs median speedup (reference time / method time) per method, every run as a faint point
 ratios.png:    distribution of |method / reference - 1| per method (box plot)
 distance.png:  |method / reference - 1| vs code distance, median and interquartile range per method
-runs of all decoders pooled in every plot, key numbers per method (all panels together) in the free cell below the legend
+key numbers per method (all panels together) in the free cell below the legend
 deviations on a symlog axis (linear below LINTHRESH, log above), the methods never exceed the reference and many runs agree exactly
 """
 
@@ -39,10 +39,8 @@ LABELS = {
 
 def visualize(results_dir: Path) -> None:
     runs = load(results_dir)
-    # leave out runs whose reference has a measured rate of 0: max_fault_sets stopped it before the leading failure order, nothing meaningful to compare
-    runs = [r for r in runs if not any(r[f"ref_{metric}"] != "" and float(r[f"ref_{metric}"]) == 0 for metric in METRICS[r["gadget"]])]
 
-    # one panel per gadget and metric: runs of all decoders (pooled) with a positive reference (ratio defined) and all methods available
+    # one panel per gadget and metric: runs with a positive reference (ratio defined) and all methods available
     panels = []
     for gadget, metrics in METRICS.items():
         for metric in metrics:
@@ -69,14 +67,15 @@ def ratio(rows: list[dict], method: str, metric: str) -> np.ndarray:
 def summary_lines(panels: list) -> list[tuple[str, str]]:
     """Key numbers per method over all panels: speedups over the distinct runs, deviations over every run and metric of the panels; header rows, then one row per method (in its color)."""
     runs = list({id(r): r for _, _, rows in panels for r in rows}.values()) # a run appears in one panel per metric
+    speed = lambda v: f"{v:,.0f}×" if v >= 100 else f"{v:.3g}×" # plain numbers, no scientific notation
     lines = [(f"{len(runs)} runs", TEXT),
-             (f"{'':<7}{'speedup':^15}{'|method / reference − 1|':^28}", TEXT_SECONDARY),
-             (f"{'':<7}{'median':>7}{'total':>8}{'exact':>7}{'≤1 %':>7}{'95 %':>7}{'max':>7}", TEXT_SECONDARY)]
+             (f"{'':<7}{'speedup':^18}{'|method / reference − 1|':^28}", TEXT_SECONDARY),
+             (f"{'':<7}{'median':>9}{'total':>9}{'exact':>7}{'≤1 %':>7}{'95 %':>7}{'max':>7}", TEXT_SECONDARY)]
     for method in METHODS:
         speedup = np.array([float(r["ref_wall_clock_s"]) / float(r[f"{method}_wall_clock_s"]) for r in runs])
         total = sum(float(r["ref_wall_clock_s"]) for r in runs) / sum(float(r[f"{method}_wall_clock_s"]) for r in runs)
         deviation = np.concatenate([np.abs(ratio(rows, method, metric) - 1) for _, metric, rows in panels])
-        lines.append((f"{LABELS[method]:<7}{np.median(speedup):>6.3g}×{total:>7.2g}×{np.mean(deviation == 0):>7.0%}{np.mean(deviation <= 0.01):>7.0%}"
+        lines.append((f"{LABELS[method]:<7}{speed(np.median(speedup)):>9}{speed(total):>9}{np.mean(deviation == 0):>7.0%}{np.mean(deviation <= 0.01):>7.0%}"
                       f"{np.percentile(deviation, 95):>7.1%}{deviation.max():>7.1%}", METHOD_COLORS[method]))
     return lines
 

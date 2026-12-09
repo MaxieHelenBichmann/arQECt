@@ -8,7 +8,6 @@ import time
 
 import numpy as np
 
-from benchmarks._common_reference.decoder_preparation import Decoder
 
 
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -170,6 +169,9 @@ def prepare_dem_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit) -> tup
 # enumerate fault sets S of increasing weight (number of fired error mechanisms), each weight built from the previous one:
 #   fault sets of one weight merged by (flip mask, index of last fired mechanism), the next weight only adds mechanisms with a larger index --> each fault set exactly once
 #   probability of that exact fault set: P(S) = prod_{i not in S} (1 - p_i) * prod_{i in S} (p_i) = P(no fault at all, aka no mechanism fires) * prod_{i in S} p_i / (1 - p_i)
+# logical failure: syndrome ambiguity analysis (as the DEM proxy in src/analysis/robustness), on the basis of maximum-likelihood logical decoding:
+#   enumerated fault sets grouped by syndrome and logical class (logical observable flip pattern), an optimal decoder picks the most probable class per syndrome
+#   --> failure mass = probability of all other classes: sum over the syndromes of (mass of the syndrome - mass of its most probable class)
 
 
 def _truncate(truncation: str, rel: float, history: list[list[float]], tail: float) -> bool:
@@ -188,7 +190,7 @@ def _truncate(truncation: str, rel: float, history: list[list[float]], tail: flo
             return False
 
 
-def run_dem_analysis_sp(dem: tuple, decoder: Decoder, truncation: str, rel: float, max_fault_sets: int) -> dict:
+def run_dem_analysis_sp(dem: tuple, truncation: str, rel: float, max_fault_sets: int) -> dict:
     result : dict[str, object] = {}
     error_mechanisms, g, v, target_logicals = dem
 
@@ -197,7 +199,7 @@ def run_dem_analysis_sp(dem: tuple, decoder: Decoder, truncation: str, rel: floa
     e = len(error_mechanisms)
     no_fault = np.prod([1 - p for p, _ in error_mechanisms])
     error_mechanisms = [(p / (1 - p), mask) for p, mask in error_mechanisms]
-    outcomes = {} # cache: flip mask of fault set -> (physical state accepted by verification, syndrome correction failed because introduced log. operation)
+    outcomes = defaultdict(lambda: defaultdict(float)) # syndrome -> logical class -> accumulated probability (accepted fault sets)
     total, accepted, failed = 0.0, 0.0, 0.0
     history = [] # measured rates (failed, rejected) per enumerated weight
 
@@ -205,17 +207,12 @@ def run_dem_analysis_sp(dem: tuple, decoder: Decoder, truncation: str, rel: floa
     for weight in range(e + 1):
         max_weight = weight
         for (mask, _), prob in layer.items():
-            if mask not in outcomes:
-                correction = decoder.decode(np.array([(mask >> j) & 1 for j in range(g)], dtype=np.uint8))
-                outcomes[mask] = (
-                    (mask >> g) % (1 << v) == 0,
-                    any(((mask >> (g + v + k)) & 1) ^ (not correction.commutes(op)) for k, op in enumerate(target_logicals))
-                )
-
-            acc, fail = outcomes[mask]
             total += prob
-            accepted += prob * acc
-            failed += prob * (acc and fail)
+            if (mask >> g) % (1 << v): # rejected by the verification
+                continue
+            accepted += prob
+            outcomes[mask % (1 << g)][mask >> (g + v)] += prob
+        failed = sum(sum(classes.values()) - max(classes.values()) for classes in outcomes.values())
 
         history.append([failed, total - accepted] if v else [failed])
         work = sum(e - 1 - last for _, last in layer) # fault sets extended by the next weight
@@ -248,7 +245,7 @@ def run_dem_analysis_sp(dem: tuple, decoder: Decoder, truncation: str, rel: floa
     return result
 
 
-def run_dem_analysis_en(dem: tuple, decoder: Decoder, truncation: str, rel: float, max_fault_sets: int) -> dict:
+def run_dem_analysis_en(dem: tuple, truncation: str, rel: float, max_fault_sets: int) -> dict:
     result : dict[str, object] = {}
     error_mechanisms, g, targets = dem
 
@@ -257,7 +254,7 @@ def run_dem_analysis_en(dem: tuple, decoder: Decoder, truncation: str, rel: floa
     e = len(error_mechanisms)
     no_fault = np.prod([1 - p for p, _ in error_mechanisms])
     error_mechanisms = [(p / (1 - p), mask) for p, mask in error_mechanisms]
-    outcomes = {} # cache: flip mask of fault set -> syndrome correction failed because introduced log. operation
+    outcomes = defaultdict(lambda: defaultdict(float)) # syndrome -> logical class -> accumulated probability
     total, failed = 0.0, 0.0
     history = [] # measured rate (failed) per enumerated weight
 
@@ -265,13 +262,9 @@ def run_dem_analysis_en(dem: tuple, decoder: Decoder, truncation: str, rel: floa
     for weight in range(e + 1):
         max_weight = weight
         for (mask, _), prob in layer.items():
-            if mask not in outcomes:
-                correction = decoder.decode(np.array([(mask >> j) & 1 for j in range(g)], dtype=np.uint8))
-                outcomes[mask] = any(((mask >> (g + k)) & 1) ^ (not correction.commutes(op)) for k, op in enumerate(targets))
-
-            fail = outcomes[mask]
             total += prob
-            failed += prob * fail
+            outcomes[mask % (1 << g)][mask >> g] += prob
+        failed = sum(sum(classes.values()) - max(classes.values()) for classes in outcomes.values())
 
         history.append([failed])
         work = sum(e - 1 - last for _, last in layer) # fault sets extended by the next weight
@@ -301,7 +294,7 @@ def run_dem_analysis_en(dem: tuple, decoder: Decoder, truncation: str, rel: floa
     return result
 
 
-def run_dem_analysis_se(dem: tuple, decoder: Decoder, truncation: str, rel: float, max_fault_sets: int) -> dict:
+def run_dem_analysis_se(dem: tuple, truncation: str, rel: float, max_fault_sets: int) -> dict:
     result : dict[str, object] = {}
     error_mechanisms, g, targets = dem
 
@@ -310,7 +303,7 @@ def run_dem_analysis_se(dem: tuple, decoder: Decoder, truncation: str, rel: floa
     e = len(error_mechanisms)
     no_fault = np.prod([1 - p for p, _ in error_mechanisms])
     error_mechanisms = [(p / (1 - p), mask) for p, mask in error_mechanisms]
-    outcomes = {} # cache: flip mask of fault set -> (wrongly extracted syndrome, syndrome correction failed because introduced log. operation)
+    outcomes = defaultdict(lambda: defaultdict(float)) # syndrome -> logical class -> accumulated probability
     total, wrong, failed = 0.0, 0.0, 0.0
     history = [] # measured rates (failed, wrong) per enumerated weight
 
@@ -318,17 +311,11 @@ def run_dem_analysis_se(dem: tuple, decoder: Decoder, truncation: str, rel: floa
     for weight in range(e + 1):
         max_weight = weight
         for (mask, _), prob in layer.items():
-            if mask not in outcomes:
-                correction = decoder.decode(np.array([(mask >> j) & 1 for j in range(g)], dtype=np.uint8))
-                outcomes[mask] = (
-                    (mask >> g) % (1 << g) != 0,
-                    any(((mask >> (2 * g + k)) & 1) ^ (not correction.commutes(op)) for k, op in enumerate(targets))
-                )
-
-            syn, fail = outcomes[mask]
             total += prob
-            wrong += prob * syn
-            failed += prob * fail
+            if (mask >> g) % (1 << g): # wrongly extracted syndrome
+                wrong += prob
+            outcomes[mask % (1 << g)][mask >> (2 * g)] += prob
+        failed = sum(sum(classes.values()) - max(classes.values()) for classes in outcomes.values())
 
         history.append([failed, wrong])
         work = sum(e - 1 - last for _, last in layer) # fault sets extended by the next weight
@@ -370,7 +357,7 @@ _PREPARE_DEM : dict[GadgetType, Callable[[QECCircuit, stim.Circuit], tuple]] = {
     "Syndrome": prepare_dem_se
 }
 
-_RUN_DETECTOR_ERROR_MODEL : dict[GadgetType, Callable[[tuple, Decoder, str, float, int], dict]] = {
+_RUN_DETECTOR_ERROR_MODEL : dict[GadgetType, Callable[[tuple, str, float, int], dict]] = {
     "StatePrep": run_dem_analysis_sp,
     "Encoding": run_dem_analysis_en,
     "Syndrome": run_dem_analysis_se
