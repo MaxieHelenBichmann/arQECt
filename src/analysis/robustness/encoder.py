@@ -85,13 +85,13 @@ class EncoderCircuitAnalyzer(MetricExtractor):
                         mask ^= 1 << (g + t.val)
                 error_mechanisms.append((inst.args_copy()[0], mask))
     
-        # LER proxy: syndrome ambiguity analysis + lead+1 truncation of enumerated faults
+        # LER proxy: syndrome ambiguity analysis + lead+2 truncation of enumerated faults
         # ---> analysis on the basis of maximum-likelihood logical decoding : 
         #       - group fault configs by syndrome and logical observable flip pattern (logical error class)
         #       - aggregate probability mass of each logical error class for each syndrome
         #       - assume optimal decoder, picking most probable logical error class for syndrome (-> probability of all other logicals = unavoidable logical failure mass)
         # ---> truncation: only consider fault sets S with at most max_weight fired error mechanisms 
-        #            ! dynamic max_weight: used to capture first-order (+1) logical errors (important if a circuit ft)
+        #            ! dynamic max_weight: used to capture first-order (+2) logical errors (important if a circuit ft)
         #             probability of that exact fault set: P(S) = prod_{i not in S} (1 - p_i) * prod_{i in S} (p_i) = P(no fault at all, aka no mechanism fires) * prod_{i in S} p_i / (1 - p_i)
         no_fault = np.prod([1 - p for p, _ in error_mechanisms])
         error_mechanisms = [(p / (1 - p), mask) for p, mask in error_mechanisms]
@@ -126,7 +126,7 @@ class EncoderCircuitAnalyzer(MetricExtractor):
 
             if lead is None and failed > 0: # leading failure order
                 lead = weight
-            if lead is not None and weight >= lead + 1: # lead+1 truncation: one weight beyond the leading failure order
+            if lead is not None and weight >= lead + 2: # lead+2 truncation: two weights beyond the leading failure order
                 break
 
             # next weight: add one more fired mechanism to each fault set (last index needed to add each fault set exactly once, aka disregarding order)
