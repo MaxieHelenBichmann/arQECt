@@ -3,7 +3,7 @@
 tradeoff.png:  accuracy vs cost, median |method / reference - 1| vs median speedup (reference time / method time) per method, every run as a faint point
 ratios.png:    distribution of |method / reference - 1| per method (box plot)
 distance.png:  |method / reference - 1| vs code distance, median and interquartile range per method
-runs of all decoders pooled in every plot
+runs of all decoders pooled in every plot, key numbers per method (all panels together) in the free cell below the legend
 deviations on a symlog axis (linear below LINTHRESH, log above), the methods never exceed the reference and many runs agree exactly
 """
 
@@ -15,6 +15,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.lines import Line2D
+from matplotlib.offsetbox import AnchoredOffsetbox, PaddedBox, TextArea, VPacker
 from matplotlib.patches import Patch
 from matplotlib.ticker import FuncFormatter, NullFormatter
 
@@ -51,9 +52,10 @@ def visualize(results_dir: Path) -> None:
 
     out_dir = results_dir / "plots"
     out_dir.mkdir(parents=True, exist_ok=True)
-    plot_tradeoff(panels, out_dir / "tradeoff.png")
-    plot_ratios(panels, out_dir / "ratios.png")
-    plot_distance(panels, out_dir / "distance.png")
+    info = summary_lines(panels)
+    plot_tradeoff(panels, info, out_dir / "tradeoff.png")
+    plot_ratios(panels, info, out_dir / "ratios.png")
+    plot_distance(panels, info, out_dir / "distance.png")
     print(f"Saved plots to {out_dir}")
 
 
@@ -62,7 +64,22 @@ def ratio(rows: list[dict], method: str, metric: str) -> np.ndarray:
     return np.array([float(r[f"{method}_{metric}"]) / float(r[f"ref_{metric}"]) for r in rows])
 
 
-def plot_tradeoff(panels: list, file: Path) -> None:
+def summary_lines(panels: list) -> list[tuple[str, str]]:
+    """Key numbers per method over all panels: speedups over the distinct runs, deviations over every run and metric of the panels; header rows, then one row per method (in its color)."""
+    runs = list({id(r): r for _, _, rows in panels for r in rows}.values()) # a run appears in one panel per metric
+    lines = [(f"{len(runs)} runs", TEXT),
+             (f"{'':<7}{'speedup':^15}{'|method / reference − 1|':^28}", TEXT_SECONDARY),
+             (f"{'':<7}{'median':>7}{'total':>8}{'exact':>7}{'≤1 %':>7}{'95 %':>7}{'max':>7}", TEXT_SECONDARY)]
+    for method in METHODS:
+        speedup = np.array([float(r["ref_wall_clock_s"]) / float(r[f"{method}_wall_clock_s"]) for r in runs])
+        total = sum(float(r["ref_wall_clock_s"]) for r in runs) / sum(float(r[f"{method}_wall_clock_s"]) for r in runs)
+        deviation = np.concatenate([np.abs(ratio(rows, method, metric) - 1) for _, metric, rows in panels])
+        lines.append((f"{LABELS[method]:<7}{np.median(speedup):>6.3g}×{total:>7.2g}×{np.mean(deviation == 0):>7.0%}{np.mean(deviation <= 0.01):>7.0%}"
+                      f"{np.percentile(deviation, 95):>7.1%}{deviation.max():>7.1%}", METHOD_COLORS[method]))
+    return lines
+
+
+def plot_tradeoff(panels: list, info: list, file: Path) -> None:
     """Median deviation from the reference (y) vs median speedup over the reference (x) per method (color)."""
     fig, axes = grid(panels)
     for ax, (gadget, metric, rows) in zip(axes, panels):
@@ -72,6 +89,8 @@ def plot_tradeoff(panels: list, file: Path) -> None:
             ax.scatter(speedup, deviation, color=METHOD_COLORS[method], s=6, alpha=0.3, linewidth=0, zorder=2) # every run, faint behind the median
             x, y = np.median(speedup), np.median(deviation)
             ax.plot(x, y, "o", color=METHOD_COLORS[method], markersize=13 - 2.5 * i, alpha=0.9, markeredgecolor=SURFACE, markeredgewidth=0.8, zorder=5 + i) # shrinking and stacked, coinciding medians stay visible
+        best = max(float(r["ref_wall_clock_s"]) / float(r[f"{method}_wall_clock_s"]) for r in rows for method in METHODS)
+        ax.plot(best, 0, "s", color=REFERENCE, markersize=9, clip_on=False, zorder=10) # target corner: zero deviation at the largest speedup of the panel
         ax.set_xscale("log")
         ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}×")) # plain speedups instead of 2×10⁰ etc. on short log ranges
         ax.xaxis.set_minor_formatter(NullFormatter())
@@ -81,10 +100,10 @@ def plot_tradeoff(panels: list, file: Path) -> None:
         ax.set_ylabel("|method / reference − 1| [%]")
         ax.set_title(f"{LABELS[gadget]}: {LABELS[metric]} ({len(rows)} runs)", color=TEXT, fontsize=10, pad=8)
         style(ax)
-    finish(fig, axes, "Accuracy vs speedup of the truncation methods (median, every run faint)", legend_handles(), file)
+    finish(fig, axes, "Accuracy vs speedup of the truncation methods (median, every run faint)", legend_handles(target=True), info, file)
 
 
-def plot_ratios(panels: list, file: Path) -> None:
+def plot_ratios(panels: list, info: list, file: Path) -> None:
     """Box plot of |method / reference - 1| per method (color)."""
     fig, axes = grid(panels)
     for ax, (gadget, metric, rows) in zip(axes, panels):
@@ -101,10 +120,10 @@ def plot_ratios(panels: list, file: Path) -> None:
         ax.set_ylabel("|method / reference − 1| [%]")
         ax.set_title(f"{LABELS[gadget]}: {LABELS[metric]} ({len(rows)} runs)", color=TEXT, fontsize=10, pad=8)
         style(ax)
-    finish(fig, axes, "Deviation of the truncation methods from the reference per run", legend_handles(reference=True), file)
+    finish(fig, axes, "Deviation of the truncation methods from the reference per run", legend_handles(reference=True), info, file)
 
 
-def plot_distance(panels: list, file: Path) -> None:
+def plot_distance(panels: list, info: list, file: Path) -> None:
     """Median |method / reference - 1| (line) and interquartile range (band) per code distance and method (color)."""
     fig, axes = grid(panels)
     for ax, (gadget, metric, rows) in zip(axes, panels):
@@ -125,7 +144,7 @@ def plot_distance(panels: list, file: Path) -> None:
         ax.set_ylabel("|method / reference − 1| [%]")
         ax.set_title(f"{LABELS[gadget]}: {LABELS[metric]}", color=TEXT, fontsize=10, pad=8)
         style(ax)
-    finish(fig, axes, "Deviation of the truncation methods from the reference vs code distance (median, interquartile range)", legend_handles(reference=True, band=True), file)
+    finish(fig, axes, "Deviation of the truncation methods from the reference vs code distance (median, interquartile range)", legend_handles(reference=True, band=True), info, file)
 
 
 def grid(panels: list):
@@ -138,13 +157,15 @@ def grid(panels: list):
     return fig, [axes[position] for position in used]
 
 
-def legend_handles(reference: bool = False, band: bool = False) -> list:
+def legend_handles(reference: bool = False, band: bool = False, target: bool = False) -> list:
     """Methods (color), interquartile range band, reference line."""
     handles = [Patch(facecolor=METHOD_COLORS[m], label=LABELS[m]) for m in METHODS]
     if band:
         handles.append(Patch(facecolor=MUTED, alpha=0.3, linewidth=0, label="interquartile range (25–75 %)"))
     if reference:
-        handles.append(Line2D([], [], color=REFERENCE, linewidth=2, label="reference (deviation 0)"))
+        handles.append(Line2D([], [], color=REFERENCE, linewidth=2, label="zero deviation"))
+    if target:
+        handles.append(Line2D([], [], marker="s", color=REFERENCE, markersize=9, linestyle="none", label="zero deviation, maximum speedup"))
     return handles
 
 
@@ -158,13 +179,20 @@ def style(ax) -> None:
     ax.yaxis.label.set(color=TEXT_SECONDARY, fontsize=9.5)
 
 
-def finish(fig, axes: list, title: str, handles: list, file: Path) -> None:
-    """Title on top, legend in the free cell (middle bottom), save."""
+def finish(fig, axes: list, title: str, handles: list, info: list[tuple[str, str]], file: Path) -> None:
+    """Title on top, legend and the key numbers below it in the free cell (middle bottom), save."""
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     fig.suptitle(title, color=TEXT, fontsize=12, fontweight="bold")
     legend_ax = fig.axes[LEGEND[0] * 3 + LEGEND[1]]
     legend_ax.set_visible(True)
     legend_ax.axis("off")
-    legend_ax.legend(handles=handles, loc="center", frameon=False, fontsize=10, labelcolor=TEXT_SECONDARY)
+    legend_ax.legend(handles=handles, loc="upper center", ncol=2, frameon=False, fontsize=10, labelcolor=TEXT_SECONDARY)
+    table = VPacker(children=[TextArea(line, textprops=dict(color=color, fontsize=8, family="monospace", fontweight="bold" if color == TEXT else "normal"))
+                              for line, color in info], sep=3, pad=0, align="left")
+    notes = TextArea("speedup: reference time / method time, total = summed over all runs\n"
+                     "exact: share identical to the reference, ≤1 %: share within 1 %\n"
+                     "95 %, max: percentile of the deviation (every run and metric)", textprops=dict(color=MUTED, fontsize=7.5))
+    box = PaddedBox(table, pad=6, draw_frame=True, patch_attrs=dict(facecolor=SURFACE, edgecolor=BASELINE, linewidth=1))
+    legend_ax.add_artist(AnchoredOffsetbox("lower center", child=VPacker(children=[box, notes], sep=6, pad=0, align="left"), frameon=False, pad=0, borderpad=0))
     fig.savefig(file, dpi=300, facecolor=SURFACE, bbox_inches="tight", pad_inches=0.25)
     plt.close(fig)
