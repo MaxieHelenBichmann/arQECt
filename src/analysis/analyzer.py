@@ -28,9 +28,10 @@ MAX_FAULT_SETS = 50_000_000
 @dataclass
 class CircuitAnalysisResult:
     """Interface between Circuit Analysis and Circuit Evaluation."""
-    compilation_cost_metrics : dict
-    runtime_cost_metrics : dict
-    noise_cost_metrics : dict
+    circuit: QECCircuit
+    structural_metrics : dict # compilation cost
+    execution_metrics : dict # runtime cost
+    robustness_metrics : dict # noise cost
 
 
 class CircuitAnalyzer:
@@ -57,12 +58,12 @@ class CircuitAnalyzer:
                 QubitTimelinesAnalyzer(qtl, self.hardware) 
             ]
 
-            compilation_cost = {}
-            runtime_cost = {}
+            structural_metrics = {}
+            execution_metrics = {}
             for analyzer in efficiency_analyzer:
                 result = analyzer.analyze()
-                compilation_cost.update(result["compilation"])
-                runtime_cost.update(result["runtime"])
+                structural_metrics.update(result["compilation"])
+                execution_metrics.update(result["runtime"])
 
 
             match circuit.gadget:
@@ -75,8 +76,8 @@ class CircuitAnalyzer:
                 case _:
                     quality_analyzer = []
 
-            noise_cost = {}
+            robustness_metrics = {}
             for analyzer in quality_analyzer:
-                noise_cost.update(analyzer.analyze())
+                robustness_metrics.update(analyzer.analyze())
 
-            return CircuitAnalysisResult(compilation_cost_metrics=compilation_cost, runtime_cost_metrics=runtime_cost, noise_cost_metrics=noise_cost)
+            return CircuitAnalysisResult(circuit=circuit, structural_metrics=structural_metrics, execution_metrics=execution_metrics, robustness_metrics=robustness_metrics)
