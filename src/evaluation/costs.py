@@ -1,7 +1,4 @@
-"""Costs
-
-All costs are log10 values (lower is better), so the score is log10( p_fail / acceptance * depth * transpilation overhead * routing overhead ).
-"""
+"""Costs"""
 from __future__ import annotations
 
 import math
