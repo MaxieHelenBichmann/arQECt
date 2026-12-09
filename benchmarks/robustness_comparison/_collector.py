@@ -96,7 +96,7 @@ def save_raw_results(file: Path, circuit_file: Path, circuit: QECCircuit, gadget
         # circuit
         "circuit": circuit_file.stem,
         "code": circuit_file.parent.parent.name,
-        "distance": int((circuit_file.parent.parent / "distance.txt").read_text()), # code distance (QECirc)
+        "distance": circuit.code_distance,
         "gadget": gadget,
         "state": circuit.quantum_state,
         "ft": "_ft_preparation" in circuit_file.parent.name and "non_ft" not in circuit_file.parent.name, # fault-tolerant state preparation (task folder)

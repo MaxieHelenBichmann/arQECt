@@ -18,3 +18,4 @@ class QECCircuit:
     verification: dict[int, int] | None = None # measurement[i] --> expected outcome (0/1)
     logical_qubits: list[int] | None = None # logical_qubits[i] <--> logical_operators[i]
     syndrome_measurements: list[int] | None = None # syndrome_measurements[i] <--> stabilizers[i]
+    code_distance: int | None = None

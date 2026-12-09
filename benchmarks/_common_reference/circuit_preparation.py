@@ -5,15 +5,16 @@ import stim
 from pathlib import Path
 
 
-def _load_code(file: Path) -> tuple[list[stim.PauliString], list[tuple[stim.PauliString, stim.PauliString]]]:
+def _load_code(file: Path) -> tuple[list[stim.PauliString], list[tuple[stim.PauliString, stim.PauliString]], int]:
     code_dir = file.parent.parent
     stabilizers = [stim.PauliString(s) for s in open(code_dir / "stabilizers.txt").read().split()]
     logicals = [stim.PauliString(s) for s in open(code_dir / "logicals.txt").read().split()]
+    distance = int(open(code_dir / "distance.txt").read())
     k = len(logicals) // 2
-    return stabilizers, list(zip(logicals[:k], logicals[k:]))
+    return stabilizers, list(zip(logicals[:k], logicals[k:])), distance
 
 def prepare_sp_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
-    stabilizers, logical_op = _load_code(file)
+    stabilizers, logical_op, distance = _load_code(file)
 
     task_name = file.parent.name
     state = "0" if "zero" in task_name else "+" if "plus" in task_name else "1" if "one" in task_name else "-"
@@ -27,11 +28,12 @@ def prepare_sp_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
         quantum_state=state,
         verification=verification,
         logical_qubits=None,
-        syndrome_measurements=None
+        syndrome_measurements=None,
+        code_distance=distance
     )
 
 def prepare_en_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
-    stabilizers, _ = _load_code(file)
+    stabilizers, _, distance = _load_code(file)
 
     tableau = stim.Tableau.from_circuit(circuit, ignore_reset=True)
     log_qubits = [q for q in range(len(tableau)) if all(tableau.x_output(q).commutes(s) and tableau.z_output(q).commutes(s) for s in stabilizers)]
@@ -45,11 +47,12 @@ def prepare_en_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
         quantum_state=None,
         verification=None,
         logical_qubits=log_qubits,
-        syndrome_measurements=None
+        syndrome_measurements=None,
+        code_distance=distance
     )
 
 def prepare_se_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
-    _, logical_op = _load_code(file)
+    _, logical_op, distance = _load_code(file)
 
     n = len(logical_op[0][0])
     inverse = stim.Tableau.from_circuit(circuit, ignore_reset=True, ignore_measurement=True).inverse()
@@ -65,7 +68,8 @@ def prepare_se_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
         quantum_state=None,
         verification=None,
         logical_qubits=None,
-        syndrome_measurements=syndrome_meas
+        syndrome_measurements=syndrome_meas,
+        code_distance=distance
     )
 
 
