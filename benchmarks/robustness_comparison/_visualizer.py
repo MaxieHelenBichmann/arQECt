@@ -39,6 +39,8 @@ LABELS = {
 
 def visualize(results_dir: Path) -> None:
     runs = load(results_dir)
+    # leave out runs whose reference has a measured rate of 0: max_fault_sets stopped it before the leading failure order, nothing meaningful to compare
+    runs = [r for r in runs if not any(r[f"ref_{metric}"] != "" and float(r[f"ref_{metric}"]) == 0 for metric in METRICS[r["gadget"]])]
 
     # one panel per gadget and metric: runs of all decoders (pooled) with a positive reference (ratio defined) and all methods available
     panels = []
