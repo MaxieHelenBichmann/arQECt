@@ -86,20 +86,25 @@ def run_ti_mqt_compiler(hardware: TIArchitecture | dict, circuit: stim.Circuit, 
         shuttles: Counter[tuple[int, int]] = Counter()  # (qubit, completed anchors) -> number of shuttles of that qubit there
         swaps: Counter[tuple[int, int]] = Counter()  # (qubit, completed anchors) -> number of swaps that qubit took part in there
         now, schedule_length, idle_time = 0, 0, 0  # current timestep, end of the last operation, timesteps ions wait between their gates
+        trace: list[tuple[str, list[int], list[int] | None]] = []  # compiled order: ("op", qubits, waits per qubit before it) one original operation, ("move", [qubit], None) one noisy move, ("swap", [a, b], None) one routing swap
         gate_end: dict[int, int] = {}  # ion -> timestep its last gate ended
         for action in result.path:
             if isinstance(action, AdvanceTime):
                 now += 1
             elif isinstance(action, GateAction):
-                for ion in [action.ion] if isinstance(action, SingleQubitGate) else [action.ion_a, action.ion_b]:
+                ions = [action.ion] if isinstance(action, SingleQubitGate) else [action.ion_a, action.ion_b]
+                trace.append(("op", ions, [max(now - gate_end.get(ion, now), 0) for ion in ions]))
+                for ion in ions:
                     idle_time += max(now - gate_end.get(ion, now), 0)
                     gate_end[ion] = now + getattr(action, "duration", 0)
             schedule_length = max(schedule_length, now + getattr(action, "duration", 0))
             if isinstance(action, Shuttle):
                 moves = [(action.ion, action.src, action.dst)]
                 shuttles[(action.ion, qubit_steps[action.ion])] += 1
+                trace.append(("move", [action.ion], None))
             elif isinstance(action, PhysicalSwap):
                 moves = [(action.ion_a, action.pos_a, action.pos_b), (action.ion_b, action.pos_b, action.pos_a)]
+                trace += [("move", [action.ion_a], None), ("move", [action.ion_b], None)]
                 swaps[(action.ion_a, qubit_steps[action.ion_a])] += 1
                 swaps[(action.ion_b, qubit_steps[action.ion_b])] += 1
             else:
@@ -121,6 +126,7 @@ def run_ti_mqt_compiler(hardware: TIArchitecture | dict, circuit: stim.Circuit, 
             "swaps": dict(sorted(swaps.items())),  # (qubit, completed anchors) -> nr of swaps that qubit took part in there (each swap appears for both ions)
             "schedule_length": schedule_length,  # compiler timesteps until the last operation ends
             "idle_time": idle_time,  # timesteps the ions wait between consecutive gates (incl. their transport)
+            "trace": trace,  # compiled order of the original operations (with waits) and the noisy moves
             "wall_clock_s": result.wall_clock_s,
         }
 
@@ -167,11 +173,13 @@ def run_ti_mqt_compiler(hardware: TIArchitecture | dict, circuit: stim.Circuit, 
         positions = dict(timeline[0][2])
         shuttles = Counter()  # (qubit, completed anchors) -> number of single-edge moves of that qubit there
         now, idle_time = 0, 0  # current timestep, timesteps ions wait between their gates
+        trace = []  # compiled order: ("op", qubits, waits per qubit before it) one original operation, ("move", [qubit], None) one noisy move, ("swap", [a, b], None) one routing swap
         gate_end: dict[int, int] = {}  # ion -> timestep its last gate ended
         for kind, _, data in timeline:
             if kind == "gates":
                 for gate_id in data:
                     qubits = graph.gate_info[gate_id].qubits
+                    trace.append(("op", list(qubits), [max(now - 1 - gate_end.get(qubit, now - 1), 0) for qubit in qubits]))
                     for qubit in qubits:
                         idle_time += max(now - 1 - gate_end.get(qubit, now - 1), 0)
                         gate_end[qubit] = now
@@ -182,6 +190,7 @@ def run_ti_mqt_compiler(hardware: TIArchitecture | dict, circuit: stim.Circuit, 
             for ion, edge in data.items():
                 if edge != positions[ion]:
                     shuttles[(ion, qubit_steps[ion])] += edge_distance(positions[ion], edge)
+                    trace += [("move", [ion], None)] * edge_distance(positions[ion], edge)
                     if positions[ion] in zone_edges:
                         hardware_events.interaction_zone_eviction.append((ion, qubit_steps[ion]))
                     if edge in zone_edges:
@@ -194,6 +203,7 @@ def run_ti_mqt_compiler(hardware: TIArchitecture | dict, circuit: stim.Circuit, 
             "swaps": {},  # multi_shuttler has no explicit swap operation (blocking ions are pushed along by rotating cycles, counted as shuttles)
             "schedule_length": now,  # timesteps of the multi_shuttler schedule
             "idle_time": idle_time,  # timesteps the ions wait between consecutive gates (incl. their transport)
+            "trace": trace,  # compiled order of the original operations (with waits) and the noisy moves
             "wall_clock_s": wall_clock_s,
         }
 
@@ -276,11 +286,12 @@ def run_na_mqt_compiler(hardware: ZonedNeutralAtomArchitecture, circuit: stim.Ci
     picked_up_at: dict[int, tuple[float, float]] = {}  # atoms currently in the AOD -> where they were picked up
     rearrangement_jobs = 0
     now, idle_time = 0, 0  # current step (one per NAViz statement, executed sequentially), steps atoms wait between their gates
+    trace: list[tuple[str, list[int], list[int] | None]] = []  # compiled order: ("op", qubits, waits per qubit before it) one original operation, ("move", [qubit], None) one noisy move, ("swap", [a, b], None) one routing swap
     gate_step: dict[int, int] = {}  # atom -> step of its last gate (cz, rz or u)
     for op, targets, statement in instructions:
         if op != "atom":
             now += 1
-        gate_atoms = []
+        gate_atoms, groups = [], []  # atoms of the gates, grouped per original operation
         if op == "atom":
             positions.update(targets)
         elif op == "load":
@@ -295,6 +306,7 @@ def run_na_mqt_compiler(hardware: ZonedNeutralAtomArchitecture, circuit: stim.Ci
                 src, dst = site_of(picked_up_at.pop(atom)), site_of(positions[atom])
                 anchor = (atom, qubit_steps[atom])
                 transports[anchor] += 1
+                trace.append(("move", [atom], None))
                 if (src is None) != (dst is None):
                     zone_changes[anchor] += 1
                     hardware_events.storage_entanglement.append(anchor)
@@ -311,12 +323,17 @@ def run_na_mqt_compiler(hardware: ZonedNeutralAtomArchitecture, circuit: stim.Ci
                 if occupancy[site] == 2:
                     qubit_steps[atom] += 1
                     gate_atoms.append(atom)
+            groups = [[atom for atom in gate_atoms if stored[atom] == site] for site in dict.fromkeys(stored[atom] for atom in gate_atoms)]  # CZ pairs
         elif op == "rz":
             for atom, _ in targets:
                 qubit_steps[atom] += 1
                 gate_atoms.append(atom)
+            groups = [[atom] for atom in gate_atoms]
         elif op == "u":  # 1q gate
             gate_atoms = [atom for atom, _ in targets]
+            groups = [[atom] for atom in gate_atoms]
+        for group in groups:
+            trace.append(("op", group, [now - gate_step.get(atom, now - 1) - 1 for atom in group]))
         for atom in gate_atoms:
             idle_time += now - gate_step.get(atom, now - 1) - 1
             gate_step[atom] = now
@@ -336,6 +353,7 @@ def run_na_mqt_compiler(hardware: ZonedNeutralAtomArchitecture, circuit: stim.Ci
         "rearrangement_jobs": rearrangement_jobs,  # parallel AOD jobs (all atoms moved together count once)
         "schedule_length": now,  # NAViz statements (load / move / store / gates, each one sequential step)
         "idle_time": idle_time,  # steps the atoms wait between consecutive gates (incl. their transport)
+        "trace": trace,  # compiled order of the original operations (with waits) and the noisy moves
         "wall_clock_s": wall_clock_s,
     }
     return hardware_events, details
@@ -388,16 +406,16 @@ def run_na_bloqade_compiler(hardware: dict, circuit: stim.Circuit, max_compile_t
                 if isinstance(statement, move.Move):
                     before = frame.get(statement.current_state).data.qubit_to_locations
                     after = frame.get(statement.result).data.qubit_to_locations
-                    instructions.append(("move", [(atom, src.word_id, after[atom].word_id)
+                    instructions.append(("move", None, [(atom, src.word_id, after[atom].word_id)
                                                    for atom, src in before.items() if src != after[atom]]))
                 elif isinstance(statement, move.CZ):
                     controls, targets, _ = frame.get(statement.result).data.get_qubit_pairing(statement.zone_address, architecture)
-                    instructions.append(("anchor", [*controls, *targets]))
+                    instructions.append(("anchor", [[c, t] for c, t in zip(controls, targets)], [*controls, *targets]))  # (op, original operations, atoms)
                 elif isinstance(statement, (move.LocalRz, move.GlobalRz, move.LocalR, move.GlobalR)):  # Rz = anchor, R = 1q gate
                     state = frame.get(statement.result).data
                     atoms = list(state.qubit_to_locations) if isinstance(statement, (move.GlobalRz, move.GlobalR)) else [
                         state.locations_to_qubit[loc] for loc in statement.location_addresses]
-                    instructions.append(("anchor" if isinstance(statement, (move.LocalRz, move.GlobalRz)) else "gate", atoms))
+                    instructions.append(("anchor" if isinstance(statement, (move.LocalRz, move.GlobalRz)) else "gate", [[atom] for atom in atoms], atoms))
             connection.send(instructions)
         except Exception as error:
             connection.send(RuntimeError(str(error)))
@@ -443,10 +461,12 @@ def run_na_bloqade_compiler(hardware: dict, circuit: stim.Circuit, max_compile_t
         journey_start.clear()
     current: dict[int, int] = {}  # atom -> current word
     now, idle_time = 0, 0  # current step (one per traced move / gate statement, executed sequentially), steps atoms wait between their gates
+    trace: list[tuple[str, list[int], list[int] | None]] = []  # compiled order: ("op", qubits, waits per qubit before it) one original operation, ("move", [qubit], None) one noisy move, ("swap", [a, b], None) one routing swap
     gate_step: dict[int, int] = {}  # atom -> step of its last gate (cz, rz or r)
-    for op, targets in instructions:
+    for op, groups, targets in instructions:
         now += 1
         if op in ("anchor", "gate"):
+            trace += [("op", group, [now - gate_step.get(atom, now - 1) - 1 for atom in group]) for group in groups]
             for atom in targets:
                 idle_time += now - gate_step.get(atom, now - 1) - 1
                 gate_step[atom] = now
@@ -463,6 +483,7 @@ def run_na_bloqade_compiler(hardware: dict, circuit: stim.Circuit, max_compile_t
                 src, dst = sites.get(begin), sites.get(end)
                 anchor = (atom, qubit_steps[atom])
                 transports[anchor] += 1
+                trace.append(("move", [atom], None))
                 move_distance[anchor] += math.dist(positions[begin], positions[end])
                 if (src is None) != (dst is None):
                     zone_changes[anchor] += 1
@@ -487,6 +508,7 @@ def run_na_bloqade_compiler(hardware: dict, circuit: stim.Circuit, max_compile_t
         "rearrangement_jobs": rearrangement_jobs,
         "schedule_length": now,  # traced statements (moves / gates, each one sequential step)
         "idle_time": idle_time,  # steps the atoms wait between consecutive gates (incl. their transport)
+        "trace": trace,  # compiled order of the original operations (with waits) and the noisy moves
         "wall_clock_s": wall_clock_s,
     }
     return hardware_events, details
@@ -558,6 +580,7 @@ def run_sc_mqt_compiler(hardware: SCArchitecture, circuit: stim.Circuit, max_com
     layer_end: defaultdict[int, int] = defaultdict(int)  # physical qubit -> last layer it is busy
     gate_layer: dict[int, int] = {}  # circuit qubit -> layer of its last original operation
     idle_time = 0  # layers the circuit qubits wait between their original operations (incl. swaps moving them)
+    trace: list[tuple[str, list[int], list[int] | None]] = []  # compiled order: ("op", qubits, waits per qubit before it) one original operation, ("move", [qubit], None) one noisy move, ("swap", [a, b], None) one routing swap
     for op in mapped:
         physicals = [ctl.qubit for ctl in op.controls] + list(op.targets)
         qubits = [layout[p] for p in physicals]
@@ -565,8 +588,10 @@ def run_sc_mqt_compiler(hardware: SCArchitecture, circuit: stim.Circuit, max_com
         layer_end.update((p, layer) for p in physicals)
         if not op.type_ == OpType.swap:
             idle_time += sum(layer - gate_layer.get(qubit, layer - 1) - 1 for qubit in qubits)
+            trace.append(("op", qubits, [layer - gate_layer.get(qubit, layer - 1) - 1 for qubit in qubits]))
             gate_layer.update((qubit, layer) for qubit in qubits)
         if op.type_ == OpType.swap:
+            trace.append(("swap", qubits, None))
             hardware_events.virtual_swap.append(((qubits[0], qubit_steps[qubits[0]]), (qubits[1], qubit_steps[qubits[1]])))
             swaps.update((qubit, qubit_steps[qubit]) for qubit in qubits)
             layout[physicals[0]], layout[physicals[1]] = qubits[1], qubits[0]
@@ -586,6 +611,7 @@ def run_sc_mqt_compiler(hardware: SCArchitecture, circuit: stim.Circuit, max_com
         "swaps": dict(sorted(swaps.items())),  # (qubit, completed anchors) -> nr of swaps that qubit took part in there (each swap appears for both qubits)
         "schedule_length": max(layer_end.values(), default=0),  # layers of the mapped circuit (unit time per operation, swaps included)
         "idle_time": idle_time,  # layers the circuit qubits wait between consecutive original operations
+        "trace": trace,  # compiled order of the original operations (with waits) and the routing swaps
         "wall_clock_s": wall_clock_s,
     }
     return hardware_events, details
@@ -635,6 +661,7 @@ def run_sc_sabre_compiler(hardware: CouplingMap, circuit: stim.Circuit, max_comp
     layer_end: defaultdict[int, int] = defaultdict(int)  # physical qubit -> last layer it is busy
     gate_layer: dict[int, int] = {}  # circuit qubit -> layer of its last original operation
     idle_time = 0  # layers the circuit qubits wait between their original operations (incl. swaps moving them)
+    trace: list[tuple[str, list[int], list[int] | None]] = []  # compiled order: ("op", qubits, waits per qubit before it) one original operation, ("move", [qubit], None) one noisy move, ("swap", [a, b], None) one routing swap
     for instruction in mapped.data:
         physicals = [mapped.find_bit(q).index for q in instruction.qubits]
         qubits = [layout[p] for p in physicals]
@@ -642,8 +669,10 @@ def run_sc_sabre_compiler(hardware: CouplingMap, circuit: stim.Circuit, max_comp
         layer_end.update((p, layer) for p in physicals)
         if not instruction.operation.name == "swap":
             idle_time += sum(layer - gate_layer.get(qubit, layer - 1) - 1 for qubit in qubits)
+            trace.append(("op", qubits, [layer - gate_layer.get(qubit, layer - 1) - 1 for qubit in qubits]))
             gate_layer.update((qubit, layer) for qubit in qubits)
         if instruction.operation.name == "swap":
+            trace.append(("swap", qubits, None))
             hardware_events.virtual_swap.append(((qubits[0], qubit_steps[qubits[0]]), (qubits[1], qubit_steps[qubits[1]])))
             swaps.update((qubit, qubit_steps[qubit]) for qubit in qubits)
             layout[physicals[0]], layout[physicals[1]] = qubits[1], qubits[0]
@@ -663,6 +692,7 @@ def run_sc_sabre_compiler(hardware: CouplingMap, circuit: stim.Circuit, max_comp
         "swaps": dict(sorted(swaps.items())),  # (qubit, completed anchors) -> nr of swaps that qubit took part in there (each swap appears for both qubits)
         "schedule_length": max(layer_end.values(), default=0),  # layers of the mapped circuit (unit time per operation, swaps included)
         "idle_time": idle_time,  # layers the circuit qubits wait between consecutive original operations
+        "trace": trace,  # compiled order of the original operations (with waits) and the routing swaps
         "wall_clock_s": wall_clock_s,
     }
     return hardware_events, details
