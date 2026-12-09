@@ -1,25 +1,21 @@
 
-from itertools import combinations
-from math import comb
-
 from src.circuits.circuit import GadgetType, QECCircuit
 from collections.abc import Callable
+from collections import defaultdict
 import stim
 
 import time
 
-from src.analysis.robustness.encoder import EncoderCircuitAnalyzer
-from src.analysis.robustness.state_prep import StatePreparationCircuitAnalyzer
-from src.analysis.robustness.syndrome_extract import SyndromeExtractionAnalyzer
-
 import numpy as np
 
-from src.models.hardware import HardwareModel
 from benchmarks._common_reference.decoder_preparation import Decoder
 
-def run_dem_analysis_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, decoder: Decoder, max_rel_tail: float, max_fault_sets: int) -> dict:
-    result : dict[str, object] = {}
 
+# -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# prepare DEM: (probability of mechanism, flip mask of mechanism) per error mechanism + additional info
+# -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+def prepare_dem_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circuit) -> tuple:
     match circuit_data.quantum_state:
         case "0":
             target_logicals = [z for (_,z) in circuit_data.logical_operators]
@@ -30,10 +26,6 @@ def run_dem_analysis_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, d
         case "-":
             target_logicals = [-x for (x,_) in circuit_data.logical_operators]
 
-
-    start = time.perf_counter()
-
-    # run experiment with multiple shots
     experiment = noisy_circuit.copy()
     m0 = experiment.num_measurements
 
@@ -53,7 +45,6 @@ def run_dem_analysis_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, d
     for k in range(len(target_logicals)): # L_0..L_k target logical operations
         experiment.append("OBSERVABLE_INCLUDE", [stim.target_rec(m0 + g + k - n_meas)], k)
 
-
     # correct noiseless original circuit: trivial syndrome & +1 target logical operations & accepting verification
     # --> detector/observable flips <--> wrong syndrome bits | wrong logical measurement outcomes | verification rejections
     dem = experiment.detector_error_model(approximate_disjoint_errors=True)
@@ -63,69 +54,18 @@ def run_dem_analysis_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, d
         if inst.type == "error":
             mask = 0
             for t in inst.targets_copy():
-                if t.is_relative_detector_id(): 
+                if t.is_relative_detector_id():
                     mask ^= 1 << t.val
-                elif t.is_logical_observable_id(): 
+                elif t.is_logical_observable_id():
                     mask ^= 1 << (g + v + t.val)
             error_mechanisms.append((inst.args_copy()[0], mask))
 
-    # truncate: only consider fault sets S with at most max_weight fired error mechanisms 
-    #            ! dynamic max_weight: consider next weight until the not enumerated probability mass (tail) is at most ( max_rel_tail * the smallest measured rate ) instead of a constant (better, because *scaling* uncertainty of LER),
-    #                                  or the next weight has more than max_fault_sets fault sets
-    # --> probability of that exact fault set: P(S) = prod_{i not in S} (1 - p_i) * prod_{i in S} (p_i) = P(no fault at all, aka no mechanism fires) * prod_{i in S} p_i / (1 - p_i)
-    no_fault = np.prod([1 - p for p, _ in error_mechanisms])
-    outcomes = {} # cache: flip mask of fault set -> (physical state accepted by verification, syndrome correction failed because introduced log. operation)
-    total, accepted, failed = 0.0, 0.0, 0.0
+    return error_mechanisms, g, v, target_logicals
 
-    max_weight = -1
-    while max_weight == -1 or (1 - total > max_rel_tail * (min(failed, total - accepted) if v else failed) and 0 < comb(len(error_mechanisms), max_weight + 1) <= max_fault_sets):
-        max_weight += 1
-        for faults in combinations(range(len(error_mechanisms)), max_weight):
-            prob, mask = no_fault, 0
-            for i in faults:
-                p, m = error_mechanisms[i]
-                prob *= p / (1 - p)
-                mask ^= m
 
-            if mask not in outcomes:
-                correction = decoder.decode(np.array([(mask >> j) & 1 for j in range(g)], dtype=np.uint8))
-                outcomes[mask] = (
-                    (mask >> g) % (1 << v) == 0,
-                    any(((mask >> (g + v + k)) & 1) ^ (not correction.commutes(op)) for k, op in enumerate(target_logicals))
-                )
-
-            acc, fail = outcomes[mask]
-            total += prob
-            accepted += prob * acc
-            failed += prob * (acc and fail)
-
-    # not enumerated probability mass (fault sets with > max_weight faults) --> can be accepted / rejected , failed / successful (unknown) --> worst/best case bounds
-    tail = 1 - total
-
-    result["n_mechanisms"] = len(error_mechanisms)
-    result["max_weight"] =  max_weight
-    result["truncation_tail"] =  tail
-    result["rejection_rate"] =  (total - accepted) / total
-    result["rejection_rate_lower"] =  total - accepted
-    result["rejection_rate_upper"] =  total - accepted + tail
-    result["logical_error_rate"] =  failed / accepted if accepted else None
-    result["logical_error_rate_lower"] =  failed / (accepted + tail) if accepted + tail else None
-    result["logical_error_rate_upper"] =  (failed + tail) / (accepted + tail) if accepted + tail else None
-
-    t = time.perf_counter() - start
-    result["wall_clock_s"] = t
-
-    return result
-
-    
-
-def run_dem_analysis_en(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, decoder: Decoder, max_rel_tail: float, max_fault_sets: int) -> dict:
-    result : dict[str, object] = {}
-
-    start = time.perf_counter()
-
+def prepare_dem_en(circuit_data: QECCircuit, noisy_circuit: stim.Circuit) -> tuple:
     reference = max(len(circuit_data.stabilizers[0]), noisy_circuit.num_qubits)
-    
+
     experiment = stim.Circuit()
     for i, q in enumerate(circuit_data.logical_qubits):
         experiment.append("H", [reference + i])
@@ -162,61 +102,18 @@ def run_dem_analysis_en(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, d
         if inst.type == "error":
             mask = 0
             for t in inst.targets_copy():
-                if t.is_relative_detector_id(): 
+                if t.is_relative_detector_id():
                     mask ^= 1 << t.val
-                elif t.is_logical_observable_id(): 
+                elif t.is_logical_observable_id():
                     mask ^= 1 << (g + t.val)
             error_mechanisms.append((inst.args_copy()[0], mask))
 
-    # truncate: only consider fault sets S with at most max_weight fired error mechanisms
-    #            ! dynamic max_weight: consider next weight until the not enumerated probability mass (tail) is at most ( max_rel_tail * measured error rate ) instead of a constant (better, because *scaling* uncertainty of LER),
-    #                                  or the next weight has more than max_fault_sets fault sets
-    # --> probability of that exact fault set: P(S) = prod_{i not in S} (1 - p_i) * prod_{i in S} (p_i) = P(no fault at all, aka no mechanism fires) * prod_{i in S} p_i / (1 - p_i)
-    no_fault = np.prod([1 - p for p, _ in error_mechanisms])
-    outcomes = {} # cache: flip mask of fault set -> syndrome correction failed because introduced log. operation
-    total, failed = 0.0, 0.0
-    
-    max_weight = -1
-    while max_weight == -1 or (1 - total > max_rel_tail * failed and 0 < comb(len(error_mechanisms), max_weight + 1) <= max_fault_sets):
-        max_weight += 1
-        for faults in combinations(range(len(error_mechanisms)), max_weight):
-            prob, mask = no_fault, 0
-            for i in faults:
-                p, m = error_mechanisms[i]
-                prob *= p / (1 - p)
-                mask ^= m
-
-            if mask not in outcomes:
-                correction = decoder.decode(np.array([(mask >> j) & 1 for j in range(g)], dtype=np.uint8))
-                outcomes[mask] = any(((mask >> (g + k)) & 1) ^ (not correction.commutes(op)) for k, op in enumerate(targets))
-
-            fail = outcomes[mask]
-            total += prob
-            failed += prob * fail
-    
-    # not enumerated probability mass (fault sets with > max_weight faults) --> can be accepted / rejected , failed / successful (unknown) --> worst/best case bounds
-    tail = 1 - total
-
-    result["n_mechanisms"] = len(error_mechanisms)
-    result["max_weight"] = max_weight
-    result["truncation_tail"] = tail
-    result["logical_error_rate"] = failed / total
-    result["logical_error_rate_lower"] = failed
-    result["logical_error_rate_upper"] = failed + tail
-
-    t = time.perf_counter() - start
-    result["wall_clock_s"] = t
-
-    return result
+    return error_mechanisms, g, targets
 
 
-def run_dem_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, decoder: Decoder, max_rel_tail: float, max_fault_sets: int) -> dict:
-    result : dict[str, object] = {}
-
-    start = time.perf_counter()
-
+def prepare_dem_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit) -> tuple:
     reference = max(len(circuit_data.stabilizers[0]), noisy_circuit.num_qubits)
-    
+
     targets = []
     correlators = []
     for i, (x, z) in enumerate(circuit_data.logical_operators):
@@ -228,7 +125,7 @@ def run_dem_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, d
     experiment = stim.Circuit()
     for obs in observables:
         experiment.append("MPP", list(stim.target_combined_paulis(obs)))
-    
+
     m0 = experiment.num_measurements
     experiment += noisy_circuit
     m1 = experiment.num_measurements
@@ -262,25 +159,165 @@ def run_dem_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, d
                 elif t.is_logical_observable_id():
                     mask ^= 1 << (2 * g + t.val)
             error_mechanisms.append((inst.args_copy()[0], mask))
-    
-    # truncate: only consider fault sets S with at most max_weight fired error mechanisms
-    #            ! dynamic max_weight: consider next weight until the not enumerated probability mass (tail) is at most ( max_rel_tail * the smallest measured rate ) instead of a constant (better, because *scaling* uncertainty of LER),
-    #                                  or the next weight has more than max_fault_sets fault sets (or none: all fault sets enumerated)
-    # --> probability of that exact fault set: P(S) = prod_{i not in S} (1 - p_i) * prod_{i in S} (p_i) = P(no fault at all, aka no mechanism fires) * prod_{i in S} p_i / (1 - p_i)
+
+    return error_mechanisms, g, targets
+
+
+# -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# analyze DEM: fault enumeration + truncation
+# -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+# enumerate fault sets S of increasing weight (number of fired error mechanisms), each weight built from the previous one:
+#   fault sets of one weight merged by (flip mask, index of last fired mechanism), the next weight only adds mechanisms with a larger index --> each fault set exactly once
+#   probability of that exact fault set: P(S) = prod_{i not in S} (1 - p_i) * prod_{i in S} (p_i) = P(no fault at all, aka no mechanism fires) * prod_{i in S} p_i / (1 - p_i)
+
+
+def _truncate(truncation: str, rel: float, history: list[list[float]], tail: float) -> bool:
+    lead = next((w for w, rates in enumerate(history) if min(rates) > 0), None)
+    weight, rates = len(history) - 1, history[-1]
+    match truncation:
+        case "tail":
+            return tail <= rel * min(rates)
+        case "lead+1":
+            return lead is not None and weight >= lead + 1
+        case "lead+2":
+            return lead is not None and weight >= lead + 2
+        case "conv":
+            return lead is not None and weight > lead and all(r - q < rel * r for r, q in zip(rates, history[-2]))
+        case "full":
+            return False
+
+
+def run_dem_analysis_sp(dem: tuple, decoder: Decoder, truncation: str, rel: float, max_fault_sets: int) -> dict:
+    result : dict[str, object] = {}
+    error_mechanisms, g, v, target_logicals = dem
+
+    start = time.perf_counter()
+
+    e = len(error_mechanisms)
     no_fault = np.prod([1 - p for p, _ in error_mechanisms])
+    error_mechanisms = [(p / (1 - p), mask) for p, mask in error_mechanisms]
+    outcomes = {} # cache: flip mask of fault set -> (physical state accepted by verification, syndrome correction failed because introduced log. operation)
+    total, accepted, failed = 0.0, 0.0, 0.0
+    history = [] # measured rates (failed, rejected) per enumerated weight
+
+    layer = {(0, -1): no_fault}
+    for weight in range(e + 1):
+        max_weight = weight
+        for (mask, _), prob in layer.items():
+            if mask not in outcomes:
+                correction = decoder.decode(np.array([(mask >> j) & 1 for j in range(g)], dtype=np.uint8))
+                outcomes[mask] = (
+                    (mask >> g) % (1 << v) == 0,
+                    any(((mask >> (g + v + k)) & 1) ^ (not correction.commutes(op)) for k, op in enumerate(target_logicals))
+                )
+
+            acc, fail = outcomes[mask]
+            total += prob
+            accepted += prob * acc
+            failed += prob * (acc and fail)
+
+        history.append([failed, total - accepted] if v else [failed])
+        work = sum(e - 1 - last for _, last in layer) # fault sets extended by the next weight
+        if _truncate(truncation, rel, history, 1 - total) or work == 0 or work > max_fault_sets:
+            break
+
+        next_layer = defaultdict(float)
+        for (mask, last), prob in layer.items():
+            for j in range(last + 1, e):
+                odds, m = error_mechanisms[j]
+                next_layer[(mask ^ m, j)] += prob * odds
+        layer = next_layer
+
+    # not enumerated probability mass (fault sets with > max_weight faults) --> can be accepted / rejected , failed / successful (unknown) --> worst/best case bounds
+    tail = 1 - total
+
+    result["n_mechanisms"] = e
+    result["max_weight"] =  max_weight
+    result["truncation_tail"] =  tail
+    result["rejection_rate"] =  (total - accepted) / total
+    result["rejection_rate_lower"] =  total - accepted
+    result["rejection_rate_upper"] =  total - accepted + tail
+    result["logical_error_rate"] =  failed / accepted if accepted else None
+    result["logical_error_rate_lower"] =  failed / (accepted + tail) if accepted + tail else None
+    result["logical_error_rate_upper"] =  (failed + tail) / (accepted + tail) if accepted + tail else None
+
+    t = time.perf_counter() - start
+    result["wall_clock_s"] = t
+
+    return result
+
+
+def run_dem_analysis_en(dem: tuple, decoder: Decoder, truncation: str, rel: float, max_fault_sets: int) -> dict:
+    result : dict[str, object] = {}
+    error_mechanisms, g, targets = dem
+
+    start = time.perf_counter()
+
+    e = len(error_mechanisms)
+    no_fault = np.prod([1 - p for p, _ in error_mechanisms])
+    error_mechanisms = [(p / (1 - p), mask) for p, mask in error_mechanisms]
+    outcomes = {} # cache: flip mask of fault set -> syndrome correction failed because introduced log. operation
+    total, failed = 0.0, 0.0
+    history = [] # measured rate (failed) per enumerated weight
+
+    layer = {(0, -1): no_fault}
+    for weight in range(e + 1):
+        max_weight = weight
+        for (mask, _), prob in layer.items():
+            if mask not in outcomes:
+                correction = decoder.decode(np.array([(mask >> j) & 1 for j in range(g)], dtype=np.uint8))
+                outcomes[mask] = any(((mask >> (g + k)) & 1) ^ (not correction.commutes(op)) for k, op in enumerate(targets))
+
+            fail = outcomes[mask]
+            total += prob
+            failed += prob * fail
+
+        history.append([failed])
+        work = sum(e - 1 - last for _, last in layer) # fault sets extended by the next weight
+        if _truncate(truncation, rel, history, 1 - total) or work == 0 or work > max_fault_sets:
+            break
+
+        next_layer = defaultdict(float)
+        for (mask, last), prob in layer.items():
+            for j in range(last + 1, e):
+                odds, m = error_mechanisms[j]
+                next_layer[(mask ^ m, j)] += prob * odds
+        layer = next_layer
+
+    # not enumerated probability mass (fault sets with > max_weight faults) --> failed / successful (unknown) --> worst/best case bounds
+    tail = 1 - total
+
+    result["n_mechanisms"] = e
+    result["max_weight"] = max_weight
+    result["truncation_tail"] = tail
+    result["logical_error_rate"] = failed / total
+    result["logical_error_rate_lower"] = failed
+    result["logical_error_rate_upper"] = failed + tail
+
+    t = time.perf_counter() - start
+    result["wall_clock_s"] = t
+
+    return result
+
+
+def run_dem_analysis_se(dem: tuple, decoder: Decoder, truncation: str, rel: float, max_fault_sets: int) -> dict:
+    result : dict[str, object] = {}
+    error_mechanisms, g, targets = dem
+
+    start = time.perf_counter()
+
+    e = len(error_mechanisms)
+    no_fault = np.prod([1 - p for p, _ in error_mechanisms])
+    error_mechanisms = [(p / (1 - p), mask) for p, mask in error_mechanisms]
     outcomes = {} # cache: flip mask of fault set -> (wrongly extracted syndrome, syndrome correction failed because introduced log. operation)
     total, wrong, failed = 0.0, 0.0, 0.0
+    history = [] # measured rates (failed, wrong) per enumerated weight
 
-    max_weight = -1
-    while max_weight == -1 or (1 - total > max_rel_tail * min(failed, wrong) and 0 < comb(len(error_mechanisms), max_weight + 1) <= max_fault_sets):
-        max_weight += 1
-        for faults in combinations(range(len(error_mechanisms)), max_weight):
-            prob, mask = no_fault, 0
-            for i in faults:
-                p, m = error_mechanisms[i]
-                prob *= p / (1 - p)
-                mask ^= m
-
+    layer = {(0, -1): no_fault}
+    for weight in range(e + 1):
+        max_weight = weight
+        for (mask, _), prob in layer.items():
             if mask not in outcomes:
                 correction = decoder.decode(np.array([(mask >> j) & 1 for j in range(g)], dtype=np.uint8))
                 outcomes[mask] = (
@@ -293,10 +330,22 @@ def run_dem_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, d
             wrong += prob * syn
             failed += prob * fail
 
+        history.append([failed, wrong])
+        work = sum(e - 1 - last for _, last in layer) # fault sets extended by the next weight
+        if _truncate(truncation, rel, history, 1 - total) or work == 0 or work > max_fault_sets:
+            break
+
+        next_layer = defaultdict(float)
+        for (mask, last), prob in layer.items():
+            for j in range(last + 1, e):
+                odds, m = error_mechanisms[j]
+                next_layer[(mask ^ m, j)] += prob * odds
+        layer = next_layer
+
     # not enumerated probability mass (fault sets with > max_weight faults) --> can be wrong / right , failed / successful (unknown) --> worst/best case bounds
     tail = 1 - total
 
-    result["n_mechanisms"] = len(error_mechanisms)
+    result["n_mechanisms"] = e
     result["max_weight"] = max_weight
     result["truncation_tail"] = tail
     result["syndrome_error_rate"] = wrong / total
@@ -311,13 +360,17 @@ def run_dem_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, d
 
     return result
 
-   
-
 
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_RUN_DETECTOR_ERROR_MODEL : dict[GadgetType, Callable[[QECCircuit, stim.Circuit, Decoder, float, int], dict]] = {
+_PREPARE_DEM : dict[GadgetType, Callable[[QECCircuit, stim.Circuit], tuple]] = {
+    "StatePrep": prepare_dem_sp,
+    "Encoding": prepare_dem_en,
+    "Syndrome": prepare_dem_se
+}
+
+_RUN_DETECTOR_ERROR_MODEL : dict[GadgetType, Callable[[tuple, Decoder, str, float, int], dict]] = {
     "StatePrep": run_dem_analysis_sp,
     "Encoding": run_dem_analysis_en,
     "Syndrome": run_dem_analysis_se
