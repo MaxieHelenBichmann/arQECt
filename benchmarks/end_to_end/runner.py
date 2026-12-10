@@ -1,4 +1,4 @@
-"""Validate the proxy score end-to-end against the real costs (robustness and time) of compiled, noisy and simulated circuits."""
+"""Validate the proxy score end-to-end against the real costs (robustness and efficiency) of compiled, noisy and simulated circuits."""
 
 import csv
 import shutil

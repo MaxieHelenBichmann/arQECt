@@ -3,10 +3,10 @@ compiled circuits on circuit pairs, per (config, compiler, decoder).
 
 Real costs of a compiled circuit (two axes, both lower is better):
 - robustness: failure probability from the monte carlo simulation of the compiled noisy circuit with the decoder
-- time: compiled schedule length (compiler timesteps)
+- efficiency: compiled schedule length (compiler timesteps)
 
 Combinations of both axes:
-- combined (alpha): robustness * time^alpha, sensitivity over alpha
+- combined (alpha): robustness * efficiency^alpha, sensitivity over alpha
 - pareto: only pairs in which one circuit is at least as good on both axes and better on one (order independent of alpha)
 
 Concordance C: right order of the costs
@@ -25,10 +25,10 @@ from scipy.stats import rankdata
 
 from src.evaluation.evaluator import ALPHA
 
-# combined real costs robustness * time^alpha
+# combined real costs robustness * efficiency^alpha
 ALPHAS = [0.5, 1, 2]
 # targets in plot order, grouped by axis
-TARGETS = {"robustness": "robustness axis", **{f"combined_{a}": f"combined, alpha = {a}" for a in ALPHAS}, "pareto": "pareto-dominated pairs", "time": "time axis"}
+TARGETS = {"robustness": "robustness axis", **{f"combined_{a}": f"combined, alpha = {a}" for a in ALPHAS}, "pareto": "pareto-dominated pairs", "efficiency": "efficiency axis"}
 
 # predictors: whether lower (1) or higher (-1) values predict a better circuit
 PREDICTORS = {
@@ -43,6 +43,8 @@ PREDICTORS = {
         "num_qubits": 1,
     },
 }
+# proxy score robustness_cost + alpha * structure_cost (= log10(p * t^alpha)) with the alphas of the combined real costs (two-axis comparison)
+SCORE_ALPHAS = {f"score_{a}": 1 for a in ALPHAS}
 
 
 def summarize(results_dir: Path) -> None:
@@ -71,10 +73,12 @@ def summarize(results_dir: Path) -> None:
 
         circuit = {"group": meta["group"], "family": meta["group"].split("/")[0], "num_qubits": int(meta["num_qubits"]), "N_2q": int(meta["N_2q"]),
                    **{name: values.get(("abstract", name)) for hypotheses in PREDICTORS.values() for name in hypotheses if name not in ("N_2q", "num_qubits")},  # from the metadata
-                   "robustness": p, "robustness_lo": p_lo, "robustness_hi": p_hi, "time": t, "time_lo": t, "time_hi": t}
+                   "robustness": p, "robustness_lo": p_lo, "robustness_hi": p_hi, "efficiency": t, "efficiency_lo": t, "efficiency_hi": t}
         if circuit["robustness_cost"] is not None and circuit["structure_cost"] is not None:  # score with the current ALPHA (no rerun needed after changing it)
             circuit["score"] = circuit["robustness_cost"] + ALPHA * circuit["structure_cost"]
         for a in ALPHAS:
+            has_costs = circuit["robustness_cost"] is not None and circuit["structure_cost"] is not None
+            circuit[f"score_{a}"] = circuit["robustness_cost"] + a * circuit["structure_cost"] if has_costs else None
             circuit.update({f"combined_{a}": p * t ** a, f"combined_{a}_lo": p_lo * t ** a, f"combined_{a}_hi": p_hi * t ** a})
         setups[(meta["platform"], meta["config"], meta["compiler"], meta["decoder"])][meta["circuit"]] = circuit
 
@@ -84,7 +88,7 @@ def summarize(results_dir: Path) -> None:
 
     summary = []
     for (platform, config, compiler, decoder), circuits in sorted(setups.items()):
-        for predictors in PREDICTORS.values():
+        for predictors in [*PREDICTORS.values(), SCORE_ALPHAS]:
             for predictor, direction in predictors.items():
                 for target in TARGETS:
                     base = {"scope": "config", "platform": platform, "config": config, "compiler": compiler, "decoder": decoder,
@@ -139,7 +143,7 @@ def concordance(circuits: dict, predictor: str, direction: int, target: str, des
     actual = np.where(y_lo[left] > y_hi[right], 1, np.where(y_lo[right] > y_hi[left], -1, 0))
     if target == "pareto":  # at least as good on both axes (robustness within CI), better on at least one
         r_lo, r_hi = (np.array([circuits[n][f"robustness{suffix}"] for n in names]) for suffix in ("_lo", "_hi"))
-        t = np.array([circuits[n]["time"] for n in names])
+        t = np.array([circuits[n]["efficiency"] for n in names])
         robust = np.where(r_lo[left] > r_hi[right], 1, np.where(r_lo[right] > r_hi[left], -1, 0))
         timing = np.sign(t[left] - t[right]).astype(int)
         actual = np.where((robust >= 0) & (timing >= 0) & (robust + timing > 0), 1, np.where((robust <= 0) & (timing <= 0) & (robust + timing < 0), -1, 0))
