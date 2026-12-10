@@ -11,8 +11,8 @@ from src.models.hardware import PlatformTag
 from benchmarks._common_reference.compilation import _RUN_COMPILER
 from benchmarks._common_reference.structural_analysis import _RUN_STRUCTURAL_ANALYSIS
 from benchmarks._common_reference.architecture_preparation import _PREPARE_HARDWARE
-from benchmarks.metric_validity._visualizer import visualize
-from benchmarks.metric_validity._summarizer import TARGETS
+from benchmarks.metric_comparison._visualizer import visualize
+from benchmarks.metric_comparison._summarizer import TARGETS
 
 
 def collect(platforms: list[str], circuit_dir: Path, config_dir: Path, results_dir: Path, max_qubits: int, max_compile_time: int, reuse: bool) -> None:

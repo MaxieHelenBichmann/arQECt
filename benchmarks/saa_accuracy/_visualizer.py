@@ -15,7 +15,7 @@ from matplotlib.lines import Line2D
 from matplotlib.offsetbox import AnchoredOffsetbox, HPacker, PaddedBox, TextArea, VPacker
 
 from benchmarks._common_reference.plotting import SURFACE, TEXT, TEXT_SECONDARY, MUTED, GRID, SERIES, REFERENCE
-from benchmarks.robustness_validity._summarizer import load
+from benchmarks.saa_accuracy._summarizer import load
 from benchmarks._common_reference.decoder_preparation import _PREPARE_DECODER
 
 BASELINE = "#c3c2b7"

@@ -8,7 +8,7 @@ from collections.abc import Callable
 
 MIN_RATE = 1e-15 # floor for probabilities that are 0
 
-def _cost_structure(metrics : dict[str, object], nr_qubits : int) -> float: # assume all qubits interact, >0 2q-gates
+def _cost_efficiency(metrics : dict[str, object], nr_qubits : int) -> float: # assume all qubits interact, >0 2q-gates
     depth = metrics["capacity_constrained_depth_bound"] # executable depth (layers)
     o_native = metrics["estimated_nr_gates_post_transpilation"] / metrics["nr_gates"] # transpilation overhead, >= 1
     nr_2q_gates = metrics["nr_gates"] * metrics["share_2q_gates"]

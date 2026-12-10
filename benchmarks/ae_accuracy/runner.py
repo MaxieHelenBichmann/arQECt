@@ -1,5 +1,5 @@
 
-"""Run the model accuracy experiments by comparing hardware events of different circuits on the abstract executions and actual compilations."""
+"""Run the model accuracy experiments by comparing hardware events of different circuits on the abstract executions and actual compilations (ground truth)."""
 
 import csv
 import shutil
@@ -13,13 +13,13 @@ from collections.abc import Callable
 
 from src.models.hardware import PlatformTag
 
-from benchmarks.model_accuracy._summarizer import summarize
-from benchmarks.model_accuracy._visualizer import visualize
-from benchmarks.model_accuracy._collector import collect
+from benchmarks.ae_accuracy._summarizer import summarize
+from benchmarks.ae_accuracy._visualizer import visualize
+from benchmarks.ae_accuracy._collector import collect
 
 _CONFIG_DIR = Path(__file__).resolve().parents[2] / "data" / "configs"
 _CIRCUIT_DIR = Path(__file__).resolve().parents[2] / "data" / "circuits"
-_RESULTS_DIR = Path(__file__).resolve().parents[2] / "results" / "model_accuracy"
+_RESULTS_DIR = Path(__file__).resolve().parents[2] / "results" / "ae_accuracy"
 
 
 def run(platforms: list[PlatformTag], max_qubits: int, max_compile_time: float, clean: bool) -> None:

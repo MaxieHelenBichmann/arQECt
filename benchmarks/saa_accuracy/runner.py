@@ -10,13 +10,13 @@ import yaml
 
 from src.circuits.circuit import GadgetType
 
-from benchmarks.robustness_validity._visualizer import visualize
-from benchmarks.robustness_validity._collector import collect
-from benchmarks.robustness_validity._summarizer import summarize
+from benchmarks.saa_accuracy._visualizer import visualize
+from benchmarks.saa_accuracy._collector import collect
+from benchmarks.saa_accuracy._summarizer import summarize
 
 _CONFIG_DIR = Path(__file__).resolve().parents[2] / "data" / "configs"
 _CIRCUIT_DIR = Path(__file__).resolve().parents[2] / "data" / "circuits"
-_RESULTS_DIR = Path(__file__).resolve().parents[2] / "results" / "robustness_validity"
+_RESULTS_DIR = Path(__file__).resolve().parents[2] / "results" / "saa_accuracy"
 
 
 def run(gadgets: list[GadgetType], max_qubits: int, max_shots: int, batch_size: int, max_rel_ci: float, max_fault_sets: int, clean: bool) -> None:

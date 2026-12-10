@@ -20,8 +20,8 @@ from matplotlib.patches import Patch
 from matplotlib.ticker import FuncFormatter, NullFormatter
 
 from benchmarks._common_reference.plotting import SURFACE, TEXT, TEXT_SECONDARY, MUTED, GRID, SERIES, REFERENCE
-from benchmarks.robustness_comparison._summarizer import load, METRICS
-from benchmarks.robustness_comparison._collector import METHODS
+from benchmarks.truncation_comparison._summarizer import load, METRICS
+from benchmarks.truncation_comparison._collector import METHODS
 
 BASELINE = "#c3c2b7"
 METHOD_COLORS = {"tail": SERIES, "lead1": "#13917f", "lead2": "#86a01b", "conv": "#9c2fae"}

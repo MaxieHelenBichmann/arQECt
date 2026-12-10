@@ -14,13 +14,13 @@ from pathlib import Path
 
 from src.circuits.circuit import GadgetType
 
-from benchmarks.robustness_comparison._visualizer import visualize
-from benchmarks.robustness_comparison._collector import collect
-from benchmarks.robustness_comparison._summarizer import summarize
+from benchmarks.truncation_comparison._visualizer import visualize
+from benchmarks.truncation_comparison._collector import collect
+from benchmarks.truncation_comparison._summarizer import summarize
 
 _CONFIG_DIR = Path(__file__).resolve().parents[2] / "data" / "configs"
 _CIRCUIT_DIR = Path(__file__).resolve().parents[2] / "data" / "circuits"
-_RESULTS_DIR = Path(__file__).resolve().parents[2] / "results" / "robustness_comparison"
+_RESULTS_DIR = Path(__file__).resolve().parents[2] / "results" / "truncation_comparison"
 
 
 def run(gadgets: list[GadgetType], max_qubits: int, rel_tail: float, rel_conv: float, max_fault_sets: int, clean: bool) -> None:

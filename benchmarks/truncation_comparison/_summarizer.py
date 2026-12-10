@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from benchmarks.robustness_comparison._collector import METHODS
+from benchmarks.truncation_comparison._collector import METHODS
 
 # compared metrics per gadget
 METRICS = {
