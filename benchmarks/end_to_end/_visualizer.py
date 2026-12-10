@@ -32,13 +32,18 @@ LABELS = {
     "critical_path_depth": "critical path depth",
     "num_qubits": "nr. qubits",
 }
-COLORS = {"score": SERIES, "robustness_cost": "#7fb0ea", "structure_cost": "#1c4f8f", "N_2q": REFERENCE, "critical_path_depth": "#f0a29b", "num_qubits": "#a8341f"}
+# one distinct hue per predictor (faint points stay apart), proxy parts circles, baselines squares
+COLORS = {"score": SERIES, "robustness_cost": "#13917f", "structure_cost": "#9c2fae", "N_2q": "#9a6324", "critical_path_depth": "#86a01b", "num_qubits": "#e08a00"}
 
 # ------------------------------------------------------------------------------------------------------------------------------------------------
 
 def visualize(results_dir: Path) -> None:
     with (results_dir / "summary.csv").open(newline="") as f:
-        summary = [row for row in csv.DictReader(f) if row["scope"] == "platform"]
+        rows = list(csv.DictReader(f))
+    summary = [row for row in rows if row["scope"] == "platform"]
+    strata = {design: {(r["target"], r["predictor"], r["platform"], r["config"], r["compiler"], r["decoder"]): r for r in rows
+                       if r["scope"] == "config" and r["design"] == design and r["target"] in ("time", "robustness") and r["status"] == "defined"}
+              for design in DESIGNS}
     out_dir = results_dir / "plots"
     out_dir.mkdir(parents=True, exist_ok=True)
     columns = [(platform, compiler, decoder) for platform, compiler in COLUMNS for decoder in DECODERS]
@@ -112,35 +117,41 @@ def visualize(results_dir: Path) -> None:
                         va="bottom", color=TEXT, fontsize=9, fontweight="bold")
             save(fig, str(out_dir / f"{name}_{design}.png"))
 
-        # two-axis comparison per platform / compiler: concordance of each predictor on the time axis (x) vs. on the robustness axis (y),
-        # one marker per decoder, with its 95% CI. Top right = right order on both axes
-        fig, axes = plt.subplots(1, len(COLUMNS), figsize=(3.2 * len(COLUMNS), 3.8), facecolor=SURFACE, sharex=True, sharey=True)
-        for ax, (platform, compiler) in zip(axes, COLUMNS):
+        # two-axis comparison per platform (its compilers and decoders together): concordance of each predictor on the time axis (x) vs. on the
+        # robustness axis (y), every config / compiler / decoder faint, the median large. Top right = right order on both axes
+        platforms = list(dict.fromkeys(platform for platform, _ in COLUMNS))
+        fig, axes = plt.subplots(1, len(platforms), figsize=(5.2 * len(platforms), 5.6), facecolor=SURFACE, sharex=True, sharey=True)
+        for ax, platform in zip(axes, platforms):
+            ax.axhline(0.5, color=MUTED, linewidth=0.8, linestyle="--", zorder=1)
+            ax.axvline(0.5, color=MUTED, linewidth=0.8, linestyle="--", zorder=1)
+            for i, predictor in enumerate(predictors):
+                marker = "o" if predictor in PREDICTORS["Proxy"] else "s"
+                points = np.array([(float(x["C"]), float(y["C"])) for (target, p, pl, config, compiler, decoder), x in strata[design].items()
+                                   if target == "time" and p == predictor and pl == platform
+                                   for y in [strata[design].get(("robustness", p, pl, config, compiler, decoder))] if y is not None])
+                if len(points) == 0:
+                    continue
+                ax.scatter(points[:, 0], points[:, 1], marker=marker, color=COLORS[predictor], s=14, alpha=0.3, linewidth=0, zorder=2, clip_on=False)
+                ax.plot(*np.median(points, axis=0), marker, color=COLORS[predictor], markersize=13 - 1.5 * i, alpha=0.9, clip_on=False,
+                        markeredgecolor=SURFACE, markeredgewidth=0.8, zorder=5 + i)  # shrinking and stacked, coinciding medians stay visible
+            ax.set_title({"TI": "Trapped ions", "NA": "Neutral atoms", "SC": "Superconducting qubits"}[platform], color=TEXT, fontsize=10, fontweight="bold", pad=8)
+            ax.plot(1, 1, "s", color=REFERENCE, markersize=9, clip_on=False, zorder=20)  # target corner: right order on both axes
             ax.set_facecolor(SURFACE)
-            ax.axhline(0.5, color=GRID, linewidth=0.8, zorder=0)
-            ax.axvline(0.5, color=GRID, linewidth=0.8, zorder=0)
-            for decoder, marker in zip(DECODERS, ("o", "s")):
-                for predictor in predictors:
-                    x, y = (cells.get((target, predictor, platform, compiler, decoder)) for target in ("time", "robustness"))
-                    if x is None or y is None or x["status"] != "defined" or y["status"] != "defined":
-                        continue
-                    cx, cy = float(x["C"]), float(y["C"])
-                    ax.errorbar(cx, cy, xerr=[[cx - float(x["C_lo"])], [float(x["C_hi"]) - cx]], yerr=[[cy - float(y["C_lo"])], [float(y["C_hi"]) - cy]],
-                                fmt=marker, color=COLORS[predictor], markersize=6, elinewidth=0.6, alpha=0.9,
-                                markerfacecolor=COLORS[predictor] if decoder == "BeliefPropOrdStat" else SURFACE)
-            ax.set_title(f"{platform} / {compiler}", color=TEXT, fontsize=9, fontweight="bold")
+            ax.grid(color=GRID, linewidth=0.8, zorder=0)
             ax.set_xlim(0, 1)
             ax.set_ylim(0, 1)
-            ax.set_xlabel("C on time axis", color=TEXT_SECONDARY, fontsize=8)
-            ax.tick_params(colors=MUTED, labelcolor=TEXT_SECONDARY, labelsize=7)
+            ax.set_xlabel("concordance C on the time axis", color=TEXT_SECONDARY, fontsize=9)
+            ax.tick_params(colors=MUTED, labelcolor=TEXT_SECONDARY, labelsize=8)
             for spine in ax.spines.values():
                 spine.set_color(GRID)
-        axes[0].set_ylabel("C on robustness axis", color=TEXT_SECONDARY, fontsize=8)
-        handles = [plt.Line2D([], [], marker="o", linestyle="", color=COLORS[p], label=LABELS[p]) for p in predictors]
-        handles += [plt.Line2D([], [], marker=m, linestyle="", color=MUTED, markerfacecolor=f, label=DECODERS[d])
-                    for d, m, f in zip(DECODERS, ("o", "s"), (MUTED, SURFACE))]
-        fig.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False, fontsize=7.5, labelcolor=TEXT_SECONDARY, bbox_to_anchor=(0.5, -0.08))
-        fig.suptitle(f"Two-axis comparison: concordance on robustness vs. time, {title}", color=TEXT, fontsize=11, fontweight="bold", y=1.04)
+        axes[0].set_ylabel("concordance C on the robustness axis", color=TEXT_SECONDARY, fontsize=9)
+        handles = [plt.Line2D([], [], marker="o" if p in PREDICTORS["Proxy"] else "s", linestyle="", color=COLORS[p], markersize=7, label=LABELS[p]) for p in predictors]
+        handles.append(plt.Line2D([], [], marker="s", linestyle="", color=REFERENCE, markersize=9, label="right order on both axes"))
+        fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.02), ncol=len(handles), frameon=False, fontsize=8.5, labelcolor=TEXT_SECONDARY)
+        fig.text(0.5, -0.04, "large: median over the configs / compilers / decoders of the platform, faint: every config / compiler / decoder, "
+                 "dashed: C = 0.5 (random order)", ha="center", va="top", color=MUTED, fontsize=7.5)
+        fig.suptitle(f"Two-axis comparison: concordance on robustness vs. time, {title}", color=TEXT, fontsize=12, fontweight="bold")
+        fig.tight_layout(rect=(0, 0.03, 1, 1))
         save(fig, str(out_dir / f"two_axes_{design}.png"))
     print(f"Saved plots to {out_dir}")
 
