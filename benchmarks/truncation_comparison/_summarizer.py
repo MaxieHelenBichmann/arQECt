@@ -1,9 +1,4 @@
-"""Summarize the agreement of the truncation methods of the DEM fault enumeration with the DEM reference per gadget and metric, and their speedups.
-
-methods: point estimate (renormalized over the enumerated fault sets) with hard bounds (unknown outcome of the truncated fault sets), truncated after
-    tail (not enumerated mass small relative to the rates), lead+1 / lead+2 (one / two weights beyond the leading failure order), conv (last weight added little to the rates)
-reference: the same enumeration, only stopped by max_fault_sets (as precise as the budget allows, at least as deep as every method)
-"""
+"""Summarize the agreement of the truncation methods of the DEM fault enumeration with the DEM reference per gadget and metric, and their speedups."""
 
 import csv
 from pathlib import Path
@@ -12,7 +7,6 @@ import numpy as np
 
 from benchmarks.truncation_comparison._collector import METHODS
 
-# compared metrics per gadget
 METRICS = {
     "StatePrep": ["logical_error_rate", "rejection_rate"],
     "Encoding": ["logical_error_rate"],
@@ -21,8 +15,11 @@ METRICS = {
 
 
 def summarize(results_dir: Path) -> None:
-    """Per gadget, metric and method: deviation from the reference, share of runs inside the reference bounds, ranking, reached weight and speedup, read from the raw results."""
-    runs = load(results_dir)
+    runs = []
+    for file in sorted((results_dir / "raw").glob("*/*.csv")):
+        with file.open(newline="") as f:
+            runs += list(csv.DictReader(f))
+    runs = [r for r in runs if not any(r[f"ref_{metric}"] != "" and float(r[f"ref_{metric}"]) == 0 for metric in METRICS[r["gadget"]])]
 
     summary = []
     for gadget, metrics in METRICS.items():
@@ -56,19 +53,9 @@ def summarize(results_dir: Path) -> None:
 
     if not summary:
         print("No runs, nothing to summarize")
-        (results_dir / "summary.csv").unlink(missing_ok=True) # stale summary would be plotted
+        (results_dir / "summary.csv").unlink(missing_ok=True)
         return
     with (results_dir / "summary.csv").open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(summary[0]))
         writer.writeheader()
         writer.writerows(summary)
-
-
-def load(results_dir: Path) -> list[dict]:
-    """All raw results (one row per circuit and hardware configuration), values as strings ("" if not available),
-    without runs whose reference has a measured rate of 0: max_fault_sets stopped it before the leading failure order, nothing meaningful to compare."""
-    runs = []
-    for file in sorted((results_dir / "raw").glob("*/*.csv")):
-        with file.open(newline="") as f:
-            runs += list(csv.DictReader(f))
-    return [r for r in runs if not any(r[f"ref_{metric}"] != "" and float(r[f"ref_{metric}"]) == 0 for metric in METRICS[r["gadget"]])]

@@ -1,4 +1,4 @@
-"""Compare the truncation methods of the fault enumeration of the Detector-Error-Model-based analysis (accuracy and run time) against a reference that enumerates as many weights as max_fault_sets allows.
+"""Compare the truncation methods of the fault enumeration of the Detector-Error-Model-based syndrome ambiguity analysis against a reference that enumerates as many weights as max_fault_sets allows.
 
 Truncation methods: stop enumerating fault sets of increasing weight if the next weight extends more than max_fault_sets fault sets (last resort), or after the current weight if...
    - "tail":   ...the not enumerated probability mass (tail) is at most (rel * the smallest measured rate) (*scaling* uncertainty of the rates)

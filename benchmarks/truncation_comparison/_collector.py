@@ -1,5 +1,4 @@
-"""Collect analysis results (and run times) from different truncation methods of the fault enumeration of the Detector Error Model (DEM) and a precise tail-truncated DEM reference,
-logical failures scored by the syndrome ambiguity analysis (maximum-likelihood decoding) of the DEM proxy."""
+"""Collect analysis results (and run times) from different truncation methods and the precise reference."""
 
 import csv
 from pathlib import Path
@@ -14,7 +13,6 @@ from benchmarks._common_reference.circuit_preparation import _PREPARE_CIRCUIT
 from benchmarks._common_reference.architecture_preparation import _PREPARE_HARDWARE
 from benchmarks._common_reference.abstract_execution import _RUN_ABSTRACTION
 
-# compared truncation methods: column prefix -> truncation of the fault enumeration (the reference "ref" is "full": only stopped by max_fault_sets)
 METHODS = {"tail": "tail", "lead1": "lead+1", "lead2": "lead+2", "conv": "conv"}
 
 
