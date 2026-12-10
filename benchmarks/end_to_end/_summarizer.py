@@ -49,7 +49,7 @@ def summarize(results_dir: Path) -> None:
     """Per config / compiler / decoder and per platform / compiler / decoder (configs with equal weight): C, P, decisiveness and regret of every
     predictor on every target, read from the raw results."""
     warnings.simplefilter("ignore", RuntimeWarning)  # empty bootstrap replicates are expected
-    strata = defaultdict(dict)  # (platform, config, compiler, decoder) -> circuit -> {group, family, predictors, real costs}
+    setups = defaultdict(dict)  # setup (platform, hardware config, compiler, decoder) -> circuit -> {group, family, predictors, real costs}
     for file in sorted((results_dir / "raw").glob("*/*/*.csv")):
         with file.open(newline="") as f:
             rows = list(csv.DictReader(f))
@@ -76,14 +76,14 @@ def summarize(results_dir: Path) -> None:
             circuit["score"] = circuit["robustness_cost"] + ALPHA * circuit["structure_cost"]
         for a in ALPHAS:
             circuit.update({f"combined_{a}": p * t ** a, f"combined_{a}_lo": p_lo * t ** a, f"combined_{a}_hi": p_hi * t ** a})
-        strata[(meta["platform"], meta["config"], meta["compiler"], meta["decoder"])][meta["circuit"]] = circuit
+        setups[(meta["platform"], meta["config"], meta["compiler"], meta["decoder"])][meta["circuit"]] = circuit
 
-    families = sorted({c["family"] for circuits in strata.values() for c in circuits.values()})
+    families = sorted({c["family"] for circuits in setups.values() for c in circuits.values()})
     rng = np.random.default_rng(0)
     multiplicity = dict(zip(families, rng.multinomial(len(families), np.full(len(families), 1 / len(families)), size=1000).T))
 
     summary = []
-    for (platform, config, compiler, decoder), circuits in sorted(strata.items()):
+    for (platform, config, compiler, decoder), circuits in sorted(setups.items()):
         for predictors in PREDICTORS.values():
             for predictor, direction in predictors.items():
                 for target in TARGETS:

@@ -41,7 +41,7 @@ def visualize(results_dir: Path) -> None:
     with (results_dir / "summary.csv").open(newline="") as f:
         rows = list(csv.DictReader(f))
     summary = [row for row in rows if row["scope"] == "platform"]
-    strata = {design: {(r["target"], r["predictor"], r["platform"], r["config"], r["compiler"], r["decoder"]): r for r in rows
+    setups = {design: {(r["target"], r["predictor"], r["platform"], r["config"], r["compiler"], r["decoder"]): r for r in rows
                        if r["scope"] == "config" and r["design"] == design and r["target"] in ("time", "robustness") and r["status"] == "defined"}
               for design in DESIGNS}
     out_dir = results_dir / "plots"
@@ -118,7 +118,7 @@ def visualize(results_dir: Path) -> None:
             save(fig, str(out_dir / f"{name}_{design}.png"))
 
         # two-axis comparison per platform (its compilers and decoders together): concordance of each predictor on the time axis (x) vs. on the
-        # robustness axis (y), every config / compiler / decoder faint, the median large. Top right = right order on both axes
+        # robustness axis (y), every setup (hardware config, compiler, decoder) faint, the median large. Top right = right order on both axes
         platforms = list(dict.fromkeys(platform for platform, _ in COLUMNS))
         fig, axes = plt.subplots(1, len(platforms), figsize=(5.2 * len(platforms), 5.6), facecolor=SURFACE, sharex=True, sharey=True)
         for ax, platform in zip(axes, platforms):
@@ -126,9 +126,9 @@ def visualize(results_dir: Path) -> None:
             ax.axvline(0.5, color=MUTED, linewidth=0.8, linestyle="--", zorder=1)
             for i, predictor in enumerate(predictors):
                 marker = "o" if predictor in PREDICTORS["Proxy"] else "s"
-                points = np.array([(float(x["C"]), float(y["C"])) for (target, p, pl, config, compiler, decoder), x in strata[design].items()
+                points = np.array([(float(x["C"]), float(y["C"])) for (target, p, pl, config, compiler, decoder), x in setups[design].items()
                                    if target == "time" and p == predictor and pl == platform
-                                   for y in [strata[design].get(("robustness", p, pl, config, compiler, decoder))] if y is not None])
+                                   for y in [setups[design].get(("robustness", p, pl, config, compiler, decoder))] if y is not None])
                 if len(points) == 0:
                     continue
                 ax.scatter(points[:, 0], points[:, 1], marker=marker, color=COLORS[predictor], s=14, alpha=0.3, linewidth=0, zorder=2, clip_on=False)
@@ -146,11 +146,14 @@ def visualize(results_dir: Path) -> None:
                 spine.set_color(GRID)
         axes[0].set_ylabel("concordance C on the robustness axis", color=TEXT_SECONDARY, fontsize=9)
         handles = [plt.Line2D([], [], marker="o" if p in PREDICTORS["Proxy"] else "s", linestyle="", color=COLORS[p], markersize=7, label=LABELS[p]) for p in predictors]
-        handles.append(plt.Line2D([], [], marker="s", linestyle="", color=REFERENCE, markersize=9, label="right order on both axes"))
-        fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.02), ncol=len(handles), frameon=False, fontsize=8.5, labelcolor=TEXT_SECONDARY)
-        fig.text(0.5, -0.04, "large: median over the configs / compilers / decoders of the platform, faint: every config / compiler / decoder, "
+        legend = fig.legend(handles=handles, title="predictions:", alignment="left", loc="upper right", bbox_to_anchor=(0.8, 0.02), ncol=len(handles),
+                            frameon=False, fontsize=8.5, labelcolor=TEXT_SECONDARY)
+        legend.get_title().set(color=TEXT, fontsize=8.5, fontweight="bold")
+        fig.legend(handles=[plt.Line2D([], [], marker="s", linestyle="", color=REFERENCE, markersize=9, label="right order on both axes")], title=" ",
+                   loc="upper left", bbox_to_anchor=(0.82, 0.02), frameon=False, fontsize=8.5, labelcolor=TEXT_SECONDARY)
+        fig.text(0.5, -0.07, "large: median over the setups of the platform, faint: every setup (hardware config, compiler, decoder), "
                  "dashed: C = 0.5 (random order)", ha="center", va="top", color=MUTED, fontsize=7.5)
-        fig.suptitle(f"Two-axis comparison: concordance on robustness vs. time, {title}", color=TEXT, fontsize=12, fontweight="bold")
+        fig.suptitle(f"Concordance of real costs and predictions on robustness vs. time, {title}", color=TEXT, fontsize=12, fontweight="bold")
         fig.tight_layout(rect=(0, 0.03, 1, 1))
         save(fig, str(out_dir / f"two_axes_{design}.png"))
     print(f"Saved plots to {out_dir}")
