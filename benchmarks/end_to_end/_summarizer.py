@@ -90,7 +90,7 @@ def summarize(results_dir: Path) -> None:
                     base = {"scope": "config", "platform": platform, "config": config, "compiler": compiler, "decoder": decoder,
                             "predictor": predictor, "direction": direction, "target": target}
                     for design in ("comparable_task", "matched_workload"):
-                        summary.append({**base, "design": design, **evaluate(circuits, predictor, direction, target, design, multiplicity)})
+                        summary.append({**base, "design": design, **concordance(circuits, predictor, direction, target, design, multiplicity)})
         print(f"[{platform}] Analyzed {config} / {compiler} / {decoder}: {len(circuits)} compiled and simulated circuits")
 
     # platform / compiler / decoder summaries: configs with equal weight (mean of their estimates and of their bootstrap replicates)
@@ -114,10 +114,13 @@ def summarize(results_dir: Path) -> None:
     for row in summary:
         row.pop("_C", None)
         row.pop("_P", None)
-    write_csv(results_dir / "summary.csv", summary)
+    with (results_dir / "summary.csv").open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(dict.fromkeys(k for row in summary for k in row)))
+        writer.writeheader()
+        writer.writerows(summary)
 
 
-def evaluate(circuits: dict, predictor: str, direction: int, target: str, design: str, multiplicity: dict) -> dict:
+def concordance(circuits: dict, predictor: str, direction: int, target: str, design: str, multiplicity: dict) -> dict:
     """Concordance C, proportionality P (both with family-bootstrap CI), decisiveness and relative regret of one predictor on one pair set."""
     cost = "combined_1" if target == "pareto" else target  # pareto: order by dominance, magnitudes (P, regret) by the combined cost
     names = [n for n, c in circuits.items() if c[predictor] is not None]
@@ -166,11 +169,15 @@ def evaluate(circuits: dict, predictor: str, direction: int, target: str, design
     score = np.where(untied, np.where(target_tied, 0.5, predicted == actual), 0.5)  # predictor ties: random guess
     C = (W @ score) / W.sum(axis=1)
     families_untied = len(set(family[left[untied]]) | set(family[right[untied]]))
+    # relative regret of choosing the circuit with the smaller (oriented) predictor (expected cost of a random choice on ties)
+    low, high = np.minimum(y[left], y[right]), np.maximum(y[left], y[right])
+    regret = lambda p: np.divide(np.where(np.isclose(p[left], p[right]), (y[left] + y[right]) / 2, np.where(p[left] < p[right], y[left], y[right])) - low,
+                                 high, out=np.zeros(len(left)), where=high > 0)
     row = {"status": "defined" if untied.any() else "ties", "C": C[0], "C_lo": np.nanpercentile(C[1:], 2.5), "C_hi": np.nanpercentile(C[1:], 97.5),
            "decisiveness": w @ untied / w.sum(), "target_tie_share": w @ (untied & target_tied) / (w @ untied) if untied.any() else np.nan,
-           "regret_rel": np.average(regret(s, y, left, right), weights=w),
-           "regret_rel_N_2q": np.average(regret(np.array([circuits[n]["N_2q"] for n in names]), y, left, right), weights=w),
-           "regret_rel_random": np.average(np.divide(np.abs(y[left] - y[right]) / 2, np.maximum(y[left], y[right]), out=np.zeros(len(left)), where=np.maximum(y[left], y[right]) > 0), weights=w),
+           "regret_rel": np.average(regret(s), weights=w),
+           "regret_rel_N_2q": np.average(regret(np.array([circuits[n]["N_2q"] for n in names], dtype=float)), weights=w),
+           "regret_rel_random": np.average(np.divide((high - low) / 2, high, out=np.zeros(len(left)), where=high > 0), weights=w),
            "n_circuits": len(set(left) | set(right)), "n_pairs": len(left), "n_untied_pairs": int(untied.sum()), "n_families": families_untied,
            "sparse": families_untied < 3, "_C": C[1:]}
     if not untied.any():
@@ -186,17 +193,3 @@ def evaluate(circuits: dict, predictor: str, direction: int, target: str, design
     P = covariance / np.sqrt((V @ g ** 2 - (V @ g) ** 2) * (V @ d ** 2 - (V @ d) ** 2))
     row.update({"P": P[0], "P_lo": np.nanpercentile(P[1:], 2.5), "P_hi": np.nanpercentile(P[1:], 97.5), "_P": P[1:]})
     return row
-
-
-def regret(s: np.ndarray, y: np.ndarray, left: np.ndarray, right: np.ndarray) -> np.ndarray:
-    """Relative regret of choosing the circuit with the smaller oriented score (expected cost of a random choice on ties)."""
-    low, high = np.minimum(y[left], y[right]), np.maximum(y[left], y[right])
-    selected = np.where(np.isclose(s[left], s[right]), (y[left] + y[right]) / 2, np.where(s[left] < s[right], y[left], y[right]))
-    return np.divide(selected - low, high, out=np.zeros(len(left)), where=high > 0)
-
-
-def write_csv(file: Path, rows: list[dict]) -> None:
-    with file.open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=list(dict.fromkeys(k for row in rows for k in row)))
-        writer.writeheader()
-        writer.writerows(rows)

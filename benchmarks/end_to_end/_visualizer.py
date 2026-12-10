@@ -60,42 +60,66 @@ def visualize(results_dir: Path) -> None:
                        "signed cost difference > 0 if the predicted-worse circuit costs more",
                        "hatched: fewer than 3 code families to compare"]])]
 
+    predictors = {p: d for group in PREDICTORS.values() for p, d in group.items()}
+    positions = {(target, predictor): k * (len(predictors) + 1) + 1 + i  # row per target and predictor, one header row per target
+                 for k, target in enumerate(TARGETS) for i, predictor in enumerate(predictors)}
+
     for design, title in DESIGNS.items():
         cells = {(r["target"], r["predictor"], r["platform"], r["compiler"], r["decoder"]): r for r in summary if r["design"] == design}
         for value, neutral, norm, name, subtitle, label, notes in plots:
-            fig, ax = draw_rows(len(columns))
+            # target headers and predictor labels (with preferred direction) left of the cells
+            fig, ax = plt.subplots(figsize=(3 + 1.1 * len(columns), 0.27 * len(positions) + 3), facecolor=SURFACE)
+            for k, target_label in enumerate(TARGETS.values()):
+                ax.text(-0.08, k * (len(predictors) + 1) + 0.6, target_label, ha="right", va="center", color=TEXT, fontsize=8, fontweight="bold")
+                ax.axhline(k * (len(predictors) + 1) + 0.98, color=GRID, linewidth=0.8)
+            for (_, predictor), y in positions.items():
+                ax.text(-0.08, y + 0.5, f"{LABELS[predictor]}  {'↓' if predictors[predictor] == 1 else '↑'}", ha="right", va="center", color=TEXT_SECONDARY, fontsize=7.5)
+            ax.set_xlim(0, len(columns))
+            ax.set_ylim(len(TARGETS) * (len(predictors) + 1), 0)
+            ax.axis("off")
+
             for x, (platform, compiler, decoder) in enumerate(columns):
                 ax.text(x + 0.5, -0.3, f"{platform}\n{compiler}\n{DECODERS[decoder]}", ha="center", va="bottom", color=TEXT, fontsize=8, fontweight="bold")
-                for y, (target, predictor) in rows():
+                for (target, predictor), y in positions.items():
                     row = cells.get((target, predictor, platform, compiler, decoder))
                     if row is None or row["status"] != "defined":
-                        cell(ax, x, y, 1, UNAVAILABLE, row["status"] if row else "no runs", MUTED, 6.5)
+                        cell(ax, x, y, UNAVAILABLE, row["status"] if row else "no runs", MUTED, 6.5)
                         continue
                     estimate, low, high, sparse = float(row[value]), float(row[f"{value}_lo"]), float(row[f"{value}_hi"]), row["sparse"] == "True"
                     if np.isnan(estimate):
-                        cell(ax, x, y, 1, UNAVAILABLE, "–", MUTED, 6.5)
+                        cell(ax, x, y, UNAVAILABLE, "–", MUTED, 6.5)
                         continue
                     significant = low > neutral or high < neutral
-                    cell(ax, x, y, 1, DIVERGING(norm(estimate)), f"{estimate:.2f}", "black", 7.5, bold=significant, hatch=sparse)
+                    cell(ax, x, y, DIVERGING(norm(estimate)), f"{estimate:.2f}", "black", 7.5, bold=significant, hatch=sparse)
                     if not sparse:
                         ax.text(x + 0.95, y + 0.85, row["n_families"], ha="right", va="bottom", color=TEXT_SECONDARY, fontsize=5)
-            caption(fig, ax, norm, label, notes, f"End-to-end validation of the proxy score: {name}, {title}", subtitle)
+
+            colorbar = fig.colorbar(ScalarMappable(norm, DIVERGING), ax=ax, orientation="horizontal", fraction=0.012, pad=0.01, aspect=50)
+            colorbar.outline.set_visible(False)
+            colorbar.ax.tick_params(colors=MUTED, labelcolor=TEXT_SECONDARY, labelsize=7)
+            colorbar.set_label(label, color=TEXT_SECONDARY, fontsize=7.5)
+            # two note blocks side by side below the color bar and its label, centered around it with a gap of 30 points (offsets in points)
+            for block, dx, ha in zip(notes, (-15, 15), ("right", "left")):
+                colorbar.ax.annotate("\n".join(block), xy=(0.5, 0), xycoords="axes fraction", xytext=(dx, -42), textcoords="offset points",
+                                     ha=ha, va="top", multialignment="left", color=MUTED, fontsize=7, family="monospace")
+            # title and subtitle centered on the saved (cropped) png, i.e. on everything drawn so far (offsets in points above the column headers)
+            bbox = fig.get_tightbbox(fig.canvas.get_renderer())
+            position = ax.get_position()  # in figure fraction (not affected by the tight cropping when saving)
+            center = ((bbox.x0 + bbox.x1) / 2 / fig.get_figwidth() - position.x0) / position.width
+            ax.annotate(f"End-to-end validation of the proxy score: {name}, {title}", xy=(center, 1), xycoords="axes fraction", xytext=(0, 72),
+                        textcoords="offset points", ha="center", va="bottom", color=TEXT, fontsize=12, fontweight="bold")
+            ax.annotate(subtitle, xy=(center, 1), xycoords="axes fraction", xytext=(0, 50), textcoords="offset points", ha="center",
+                        va="bottom", color=TEXT, fontsize=9, fontweight="bold")
             save(fig, str(out_dir / f"{name}_{design}.png"))
 
-        two_axes(cells, columns, out_dir / f"two_axes_{design}.png", title)
-    print(f"Saved plots to {out_dir}")
-
-
-def two_axes(cells: dict, columns: list[tuple[str, str, str]], file: Path, title: str) -> None:
-    """Per platform / compiler: concordance of each predictor on the time axis (x) vs. on the robustness axis (y), one marker per decoder,
-    with its 95% CI. Top right = right order on both axes."""
-    fig, axes = plt.subplots(1, len(COLUMNS), figsize=(3.2 * len(COLUMNS), 3.8), facecolor=SURFACE, sharex=True, sharey=True)
-    for ax, (platform, compiler) in zip(axes, COLUMNS):
-        ax.set_facecolor(SURFACE)
-        ax.axhline(0.5, color=GRID, linewidth=0.8, zorder=0)
-        ax.axvline(0.5, color=GRID, linewidth=0.8, zorder=0)
-        for decoder, marker in zip(DECODERS, ("o", "s")):
-            for predictors in PREDICTORS.values():
+        # two-axis comparison per platform / compiler: concordance of each predictor on the time axis (x) vs. on the robustness axis (y),
+        # one marker per decoder, with its 95% CI. Top right = right order on both axes
+        fig, axes = plt.subplots(1, len(COLUMNS), figsize=(3.2 * len(COLUMNS), 3.8), facecolor=SURFACE, sharex=True, sharey=True)
+        for ax, (platform, compiler) in zip(axes, COLUMNS):
+            ax.set_facecolor(SURFACE)
+            ax.axhline(0.5, color=GRID, linewidth=0.8, zorder=0)
+            ax.axvline(0.5, color=GRID, linewidth=0.8, zorder=0)
+            for decoder, marker in zip(DECODERS, ("o", "s")):
                 for predictor in predictors:
                     x, y = (cells.get((target, predictor, platform, compiler, decoder)) for target in ("time", "robustness"))
                     if x is None or y is None or x["status"] != "defined" or y["status"] != "defined":
@@ -104,71 +128,24 @@ def two_axes(cells: dict, columns: list[tuple[str, str, str]], file: Path, title
                     ax.errorbar(cx, cy, xerr=[[cx - float(x["C_lo"])], [float(x["C_hi"]) - cx]], yerr=[[cy - float(y["C_lo"])], [float(y["C_hi"]) - cy]],
                                 fmt=marker, color=COLORS[predictor], markersize=6, elinewidth=0.6, alpha=0.9,
                                 markerfacecolor=COLORS[predictor] if decoder == "BeliefPropOrdStat" else SURFACE)
-        ax.set_title(f"{platform} / {compiler}", color=TEXT, fontsize=9, fontweight="bold")
-        ax.set_xlim(0, 1)
-        ax.set_ylim(0, 1)
-        ax.set_xlabel("C on time axis", color=TEXT_SECONDARY, fontsize=8)
-        ax.tick_params(colors=MUTED, labelcolor=TEXT_SECONDARY, labelsize=7)
-        for spine in ax.spines.values():
-            spine.set_color(GRID)
-    axes[0].set_ylabel("C on robustness axis", color=TEXT_SECONDARY, fontsize=8)
-    handles = [plt.Line2D([], [], marker="o", linestyle="", color=COLORS[p], label=LABELS[p]) for predictors in PREDICTORS.values() for p in predictors]
-    handles += [plt.Line2D([], [], marker=m, linestyle="", color=MUTED, markerfacecolor=f, label=DECODERS[d])
-                for d, m, f in zip(DECODERS, ("o", "s"), (MUTED, SURFACE))]
-    fig.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False, fontsize=7.5, labelcolor=TEXT_SECONDARY, bbox_to_anchor=(0.5, -0.08))
-    fig.suptitle(f"Two-axis comparison: concordance on robustness vs. time, {title}", color=TEXT, fontsize=11, fontweight="bold", y=1.04)
-    save(fig, str(file))
+            ax.set_title(f"{platform} / {compiler}", color=TEXT, fontsize=9, fontweight="bold")
+            ax.set_xlim(0, 1)
+            ax.set_ylim(0, 1)
+            ax.set_xlabel("C on time axis", color=TEXT_SECONDARY, fontsize=8)
+            ax.tick_params(colors=MUTED, labelcolor=TEXT_SECONDARY, labelsize=7)
+            for spine in ax.spines.values():
+                spine.set_color(GRID)
+        axes[0].set_ylabel("C on robustness axis", color=TEXT_SECONDARY, fontsize=8)
+        handles = [plt.Line2D([], [], marker="o", linestyle="", color=COLORS[p], label=LABELS[p]) for p in predictors]
+        handles += [plt.Line2D([], [], marker=m, linestyle="", color=MUTED, markerfacecolor=f, label=DECODERS[d])
+                    for d, m, f in zip(DECODERS, ("o", "s"), (MUTED, SURFACE))]
+        fig.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False, fontsize=7.5, labelcolor=TEXT_SECONDARY, bbox_to_anchor=(0.5, -0.08))
+        fig.suptitle(f"Two-axis comparison: concordance on robustness vs. time, {title}", color=TEXT, fontsize=11, fontweight="bold", y=1.04)
+        save(fig, str(out_dir / f"two_axes_{design}.png"))
+    print(f"Saved plots to {out_dir}")
 
 
-def rows() -> list[tuple[int, tuple[str, str]]]:
-    """(row position, (target, predictor)) in the fixed order, leaving one row per target header."""
-    predictors = [p for group in PREDICTORS.values() for p in group]
-    result, y = [], 0
-    for target in TARGETS:
-        y += 1
-        result += [(y + i, (target, predictor)) for i, predictor in enumerate(predictors)]
-        y += len(predictors)
-    return result
-
-
-def draw_rows(width: float):
-    """Figure with the target headers and predictor labels (with preferred direction) left of the cells."""
-    predictors = {p: d for group in PREDICTORS.values() for p, d in group.items()}
-    fig, ax = plt.subplots(figsize=(3 + 1.1 * width, 0.27 * len(rows()) + 3), facecolor=SURFACE)
-    y = 0
-    for target, target_label in TARGETS.items():
-        ax.text(-0.08, y + 0.6, target_label, ha="right", va="center", color=TEXT, fontsize=8, fontweight="bold")
-        ax.axhline(y + 0.98, color=GRID, linewidth=0.8)
-        for i, (predictor, direction) in enumerate(predictors.items()):
-            ax.text(-0.08, y + i + 1.5, f"{LABELS.get(predictor, predictor)}  {'↓' if direction == 1 else '↑'}", ha="right", va="center",
-                    color=TEXT_SECONDARY, fontsize=7.5)
-        y += len(predictors) + 1
-    ax.set_xlim(0, width)
-    ax.set_ylim(y, 0)
-    ax.axis("off")
-    return fig, ax
-
-
-def cell(ax, x: float, y: int, w: float, color, text: str, text_color: str, size: float, bold: bool = False, hatch: bool = False) -> None:
-    ax.add_patch(Rectangle((x + 0.03, y + 0.06), w - 0.06, 0.88, facecolor=color, edgecolor="white" if hatch else "none", hatch="////" if hatch else None,
+def cell(ax, x: float, y: int, color, text: str, text_color: str, size: float, bold: bool = False, hatch: bool = False) -> None:
+    ax.add_patch(Rectangle((x + 0.03, y + 0.06), 0.94, 0.88, facecolor=color, edgecolor="white" if hatch else "none", hatch="////" if hatch else None,
                            linewidth=0))
-    ax.text(x + w / 2, y + 0.53, text, ha="center", va="center", color=text_color, fontsize=size, fontweight="bold" if bold else "normal")
-
-
-def caption(fig, ax, norm, label: str, notes: list[list[str]], title: str, subtitle: str) -> None:
-    colorbar = fig.colorbar(ScalarMappable(norm, DIVERGING), ax=ax, orientation="horizontal", fraction=0.012, pad=0.01, aspect=50)
-    colorbar.outline.set_visible(False)
-    colorbar.ax.tick_params(colors=MUTED, labelcolor=TEXT_SECONDARY, labelsize=7)
-    colorbar.set_label(label, color=TEXT_SECONDARY, fontsize=7.5)
-    # two note blocks side by side below the color bar and its label, centered around it with a gap of 30 points (offsets in points)
-    for block, dx, ha in zip(notes, (-15, 15), ("right", "left")):
-        colorbar.ax.annotate("\n".join(block), xy=(0.5, 0), xycoords="axes fraction", xytext=(dx, -42), textcoords="offset points",
-                             ha=ha, va="top", multialignment="left", color=MUTED, fontsize=7, family="monospace")
-    # title and subtitle centered on the saved (cropped) png, i.e. on everything drawn so far (offsets in points above the column headers)
-    bbox = fig.get_tightbbox(fig.canvas.get_renderer())
-    axes = ax.get_position()  # in figure fraction (not affected by the tight cropping when saving)
-    x = ((bbox.x0 + bbox.x1) / 2 / fig.get_figwidth() - axes.x0) / axes.width
-    ax.annotate(title, xy=(x, 1), xycoords="axes fraction", xytext=(0, 72), textcoords="offset points", ha="center",
-                va="bottom", color=TEXT, fontsize=12, fontweight="bold")
-    ax.annotate(subtitle, xy=(x, 1), xycoords="axes fraction", xytext=(0, 50), textcoords="offset points", ha="center",
-                va="bottom", color=TEXT, fontsize=9, fontweight="bold")
+    ax.text(x + 0.5, y + 0.53, text, ha="center", va="center", color=text_color, fontsize=size, fontweight="bold" if bold else "normal")
