@@ -40,3 +40,6 @@ results/*
 !results/model_accuracy/
 results/model_accuracy/*
 !results/model_accuracy/.gitkeep
+
+
+scripts/*
