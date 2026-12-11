@@ -17,7 +17,7 @@ from benchmarks._common_reference.noise_injection import build_compiled_noisy_ci
 
 from src.analysis.analyzer import CircuitAnalyzer, CircuitAnalysisResult
 from src.evaluation.evaluator import CircuitEvaluator, ALPHA
-from src.evaluation.costs import _ROBUSTNESS_EVALUATION, _cost_structure
+from src.evaluation.costs import _ROBUSTNESS_EVALUATION, _cost_efficiency
 
 
 def collect(platforms: list[str], gadgets: list[str], circuit_dir: Path, config_dir: Path, results_dir: Path, max_qubits: int, max_compile_time: int,  max_shots: int, batch_size: int, max_rel_ci: float) -> None:
@@ -73,7 +73,7 @@ def collect(platforms: list[str], gadgets: list[str], circuit_dir: Path, config_
                 print(f"[{platform}|{gadget}] Running abstract analysis and evaluation of {circuit_name} on {config['name']}...")
                 analysis : CircuitAnalysisResult = CircuitAnalyzer(abstract_hardware).analyze(qec_circuit)
                 abstract = {**analysis.structural_metrics, **analysis.execution_metrics, **analysis.robustness_metrics}
-                abstract["structure_cost"] = _cost_structure(analysis.structural_metrics | analysis.execution_metrics, circuit.num_qubits)
+                abstract["structure_cost"] = _cost_efficiency(analysis.structural_metrics | analysis.execution_metrics, circuit.num_qubits)
                 abstract["robustness_cost"] = _ROBUSTNESS_EVALUATION[gadget](analysis.robustness_metrics)
                 abstract["score"] = CircuitEvaluator(abstract_hardware).evaluate(analysis)
                 abstract["alpha"] = ALPHA
