@@ -216,7 +216,8 @@ def run_dem_analysis_sp(dem: tuple, truncation: str, rel: float, max_fault_sets:
 
         history.append([failed, total - accepted] if v else [failed])
         work = sum(e - 1 - last for _, last in layer) # fault sets extended by the next weight
-        if _truncate(truncation, rel, history, 1 - total) or work == 0 or work > max_fault_sets:
+        stop = "rule" if _truncate(truncation, rel, history, 1 - total) else "exhausted" if work == 0 else "budget" if work > max_fault_sets else None
+        if stop:
             break
 
         next_layer = defaultdict(float)
@@ -232,6 +233,7 @@ def run_dem_analysis_sp(dem: tuple, truncation: str, rel: float, max_fault_sets:
     result["n_mechanisms"] = e
     result["max_weight"] =  max_weight
     result["truncation_tail"] =  tail
+    result["stop"] = stop # why the enumeration stopped: truncation rule, all fault sets enumerated, or budget (max_fault_sets)
     result["rejection_rate"] =  (total - accepted) / total
     result["rejection_rate_lower"] =  total - accepted
     result["rejection_rate_upper"] =  total - accepted + tail
@@ -268,7 +270,8 @@ def run_dem_analysis_en(dem: tuple, truncation: str, rel: float, max_fault_sets:
 
         history.append([failed])
         work = sum(e - 1 - last for _, last in layer) # fault sets extended by the next weight
-        if _truncate(truncation, rel, history, 1 - total) or work == 0 or work > max_fault_sets:
+        stop = "rule" if _truncate(truncation, rel, history, 1 - total) else "exhausted" if work == 0 else "budget" if work > max_fault_sets else None
+        if stop:
             break
 
         next_layer = defaultdict(float)
@@ -284,6 +287,7 @@ def run_dem_analysis_en(dem: tuple, truncation: str, rel: float, max_fault_sets:
     result["n_mechanisms"] = e
     result["max_weight"] = max_weight
     result["truncation_tail"] = tail
+    result["stop"] = stop # why the enumeration stopped: truncation rule, all fault sets enumerated, or budget (max_fault_sets)
     result["logical_error_rate"] = failed / total
     result["logical_error_rate_lower"] = failed
     result["logical_error_rate_upper"] = failed + tail
@@ -319,7 +323,8 @@ def run_dem_analysis_se(dem: tuple, truncation: str, rel: float, max_fault_sets:
 
         history.append([failed, wrong])
         work = sum(e - 1 - last for _, last in layer) # fault sets extended by the next weight
-        if _truncate(truncation, rel, history, 1 - total) or work == 0 or work > max_fault_sets:
+        stop = "rule" if _truncate(truncation, rel, history, 1 - total) else "exhausted" if work == 0 else "budget" if work > max_fault_sets else None
+        if stop:
             break
 
         next_layer = defaultdict(float)
@@ -335,6 +340,7 @@ def run_dem_analysis_se(dem: tuple, truncation: str, rel: float, max_fault_sets:
     result["n_mechanisms"] = e
     result["max_weight"] = max_weight
     result["truncation_tail"] = tail
+    result["stop"] = stop # why the enumeration stopped: truncation rule, all fault sets enumerated, or budget (max_fault_sets)
     result["syndrome_error_rate"] = wrong / total
     result["syndrome_error_rate_lower"] = wrong
     result["syndrome_error_rate_upper"] = wrong + tail
