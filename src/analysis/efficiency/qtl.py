@@ -6,7 +6,7 @@ from collections import defaultdict
 from typing import TYPE_CHECKING
 
 from src.analysis import MetricExtractor
-from src.models.hardware import HardwareModel, TrappedIonsModel, SuperconductingQubitsModel, NeutralAtomsModel
+from src.models.hardware import HardwareModel, TrappedIonsModel, NeutralAtomsModel
 
 if TYPE_CHECKING:
     from src.structure.qubit_timelines import QubitTimelines

@@ -1,22 +1,19 @@
 """Collect analysis results (and run times) from the cheap proxy and the Monte-Carlo-Sampling-based reference."""
 
 import csv
-import time
-from collections import Counter
 from pathlib import Path
 
 import stim
 import yaml
 
 from src.circuits.circuit import QECCircuit, GadgetType
-from src.models.hardware import HardwareModel
 
 from benchmarks._common_reference.ft_mc_analysis import _RUN_MONTE_CARLO
 from benchmarks._common_reference.circuit_preparation import _PREPARE_CIRCUIT
 from benchmarks._common_reference.architecture_preparation import _PREPARE_HARDWARE
 from benchmarks._common_reference.abstract_execution import _RUN_ABSTRACTION
 from benchmarks._common_reference.ft_abstract_analysis import _RUN_ABSTRACT_ANALYSIS
-from benchmarks._common_reference.decoder_preparation import Decoder, _PREPARE_DECODER
+from benchmarks._common_reference.decoder_preparation import _PREPARE_DECODER
 
 def collect(gadgets: list[GadgetType], circuit_dir: Path, config_dir: Path, results_dir: Path, max_qubits: int, max_shots: int, batch_size: int, max_rel_ci: float, max_fault_sets: int) -> None:
     # collect different circuits (with their task group folder)

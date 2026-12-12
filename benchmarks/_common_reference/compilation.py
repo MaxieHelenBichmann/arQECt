@@ -49,7 +49,7 @@ from mqt.qmap.sc import (
     Method, map_ as sc_map,
 )
 
-from src.models.hardware import ( TrappedIonsModel, TrappedIonsHardwareEvents, NeutralAtomsModel, NeutralAtomsHardwareEvents, SuperconductingQubitsModel, SuperconductingQubitsHardwareEvents)
+from src.models.hardware import ( TrappedIonsHardwareEvents, NeutralAtomsHardwareEvents, SuperconductingQubitsHardwareEvents)
 
 
 

@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import stim
 
 from typing import TYPE_CHECKING
-from src.circuits.circuit import GadgetType
 from src.analysis import MetricExtractor
 from src.structure import GateDistribution, InteractionGraph, DependencyDAG, QubitTimelines
 from src.analysis.processor import CircuitProcessor

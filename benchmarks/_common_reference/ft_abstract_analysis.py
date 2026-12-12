@@ -1,6 +1,4 @@
 
-from itertools import combinations
-from math import comb
 
 from src.circuits.circuit import GadgetType, QECCircuit
 from collections.abc import Callable
@@ -12,9 +10,7 @@ from src.analysis.robustness.encoder import EncoderCircuitAnalyzer
 from src.analysis.robustness.state_prep import StatePreparationCircuitAnalyzer
 from src.analysis.robustness.syndrome_extract import SyndromeExtractionAnalyzer
 
-import numpy as np
 
-from src.models.hardware import HardwareModel
 
 
 def run_abstract_analysis_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, max_fault_sets: int) -> dict:

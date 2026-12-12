@@ -72,7 +72,7 @@ def plot_scatter(decoders: list, metric: str, title: str, subtitle: str, file: P
     panels = [(ax, "mc", f"MC {LABELS[metric]} (+ 95% confidence interval)", "vs Monte Carlo (MC)")]
     for ax, method, x_label, panel_title in panels:
         ax.plot(limits, limits, color=REFERENCE, linewidth=3, zorder=2)
-        for decoder, g, s, d in decoders:
+        for _, g, _, d in decoders:
             proxy, reference, lo, hi = d["proxy"], d[method], d[f"{method}_lo"], d[f"{method}_hi"]
             shown = proxy > 0 # proxy 0 not drawable on a log axis
             positive = reference > 0
@@ -95,7 +95,7 @@ def plot_scatter(decoders: list, metric: str, title: str, subtitle: str, file: P
     not_shown = sum(int((d["proxy"] <= 0).sum()) for *_, d in decoders)
     shared = [(Line2D([], [], color=REFERENCE, linewidth=3), "exact agreement (proxy = reference)" + (f"  ({not_shown} runs with proxy 0 not drawn)" if not_shown else ""))]
     columns = []
-    for decoder, g, s, d in decoders:
+    for decoder, g, _, d in decoders:
         column = [(Line2D([], [], marker=DECODER_MARKERS[g], color=DECODER_COLORS[g][0], linestyle="none"), f"{LABELS[decoder]}: run of a {'non-fault-tolerant ' if d['ft'].any() else ''}circuit")]
         if d["ft"].any():
             column.append((Line2D([], [], marker=DECODER_MARKERS[g], color=DECODER_COLORS[g][1], linestyle="none"), f"{LABELS[decoder]}: run of a fault-tolerant circuit"))
@@ -124,7 +124,7 @@ def plot_scatter(decoders: list, metric: str, title: str, subtitle: str, file: P
             lines.append(f"{label:<32}" + "".join(f"{value(f'{key}_{method}', fmt) + unit:>12}" for method in ["mc"]))
         boxes.append(decoder_box(decoder, g, lines))
 
-    style(fig, axes, title, subtitle, f"proxy {LABELS[metric]}", [h for h, _ in entries], [l for _, l in entries], "Agreement: how close is the proxy to y = x?", boxes)
+    style(fig, axes, title, subtitle, f"proxy {LABELS[metric]}", [h for h, _ in entries], [label for _, label in entries], "Agreement: how close is the proxy to y = x?", boxes)
     fig.savefig(file, dpi=400, facecolor=SURFACE, bbox_inches="tight", pad_inches=0.25) # higher dpi than the shared save()
     plt.close(fig)
 

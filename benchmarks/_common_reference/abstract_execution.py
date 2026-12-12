@@ -1,22 +1,13 @@
 """Abstract execution of quantum circuits targeting specific hardware."""
 
-import contextlib
-import io
-import math
-import multiprocessing
-import os
-import random
-import re
-import tempfile
 import time
-from collections import Counter, defaultdict
+from collections import defaultdict
 
 import stim
 
 from src.models.hardware import HardwareModel, PlatformTag, HardwareEvents, TrappedIonsHardwareEvents, TrappedIonsModel, SuperconductingQubitsHardwareEvents, SuperconductingQubitsModel, NeutralAtomsHardwareEvents, NeutralAtomsModel
 from collections.abc import Callable
 
-from benchmarks._common_reference.architecture_preparation import HardwareArchitecture
 
 
 def run_ti_abstraction(hardware: TrappedIonsModel, circuit: stim.Circuit) -> tuple[TrappedIonsHardwareEvents, dict, stim.Circuit]:

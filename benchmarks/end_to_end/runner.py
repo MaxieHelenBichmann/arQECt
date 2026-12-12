@@ -1,19 +1,13 @@
 """Validate the proxy score end-to-end against the real costs (robustness and efficiency) of compiled, noisy and simulated circuits."""
 
-import csv
 import shutil
 import sys
 from pathlib import Path
 
-import stim
-import yaml
 
 from src.models.hardware import PlatformTag
 from src.circuits.circuit import GadgetType
 
-from benchmarks._common_reference.compilation import _RUN_COMPILER
-from benchmarks._common_reference.structural_analysis import _RUN_STRUCTURAL_ANALYSIS
-from benchmarks._common_reference.architecture_preparation import _PREPARE_HARDWARE
 from benchmarks.end_to_end._visualizer import visualize
 from benchmarks.end_to_end._collector import collect
 from benchmarks.end_to_end._summarizer import summarize

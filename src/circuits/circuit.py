@@ -2,11 +2,10 @@
 
 import stim 
 from typing import Literal
+from dataclasses import dataclass
 
 GadgetType = Literal["StatePrep", "Encoding", "Syndrome"]
 QuantumState = Literal["0", "+", "1", "-"]
-
-from dataclasses import dataclass
 
 @dataclass
 class QECCircuit:

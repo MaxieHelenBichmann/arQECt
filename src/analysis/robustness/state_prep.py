@@ -45,8 +45,6 @@ from collections import defaultdict
 from src.analysis import MetricExtractor
 from src.circuits.circuit import QuantumState
 
-if TYPE_CHECKING:
-    from src.models.hardware import HardwareModel
 
 class StatePreparationCircuitAnalyzer(MetricExtractor):
     def __init__(self, noisy_circuit: stim.Circuit, stabilizers: list[stim.PauliString], logical_operators: list[tuple[stim.PauliString, stim.PauliString]], max_fault_sets: int, accept_if: dict[int, int] | None = None, state: QuantumState | None = None):

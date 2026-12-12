@@ -21,7 +21,7 @@ class GateDistribution(GateProcessor):
         pass
 
     def __repr__(self) -> str:
-        return f"GateDistribution()"
+        return "GateDistribution()"
 
     def __str__(self) -> str:
         lines = [f"GateDistribution with {self.gd.total()} gates ({len(self.gd)} types):"]

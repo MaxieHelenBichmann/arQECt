@@ -32,8 +32,6 @@ from collections import defaultdict
 
 from src.analysis import MetricExtractor
 
-if TYPE_CHECKING:
-    from src.models.hardware import HardwareModel
 
 class SyndromeExtractionAnalyzer(MetricExtractor):
     def __init__(self, noisy_circuit: stim.Circuit, stabilizers: list[stim.PauliString], logical_operators: list[tuple[stim.PauliString, stim.PauliString]], max_fault_sets: int, syndrome_measurements: list[int] | None = None):

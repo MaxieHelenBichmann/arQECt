@@ -1,12 +1,9 @@
 """Validate the quality metrics of QEC circuits extracted via the syndrome ambiguity analysis against Monte-Carlo-Sampling (ground truth)."""
 
-import csv
 import shutil
 import sys
 from pathlib import Path
 
-import stim
-import yaml
 
 from src.circuits.circuit import GadgetType
 

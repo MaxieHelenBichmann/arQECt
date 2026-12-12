@@ -6,12 +6,10 @@ from pathlib import Path
 import stim
 import yaml
 
-from src.models.hardware import PlatformTag
 
 from benchmarks._common_reference.compilation import _RUN_COMPILER
 from benchmarks._common_reference.structural_analysis import _RUN_STRUCTURAL_ANALYSIS
 from benchmarks._common_reference.architecture_preparation import _PREPARE_HARDWARE
-from benchmarks.metric_comparison._visualizer import visualize
 from benchmarks.metric_comparison._summarizer import TARGETS
 
 

@@ -1,15 +1,10 @@
 
 """Run the model accuracy experiments by comparing hardware events of different circuits on the abstract executions and actual compilations (ground truth)."""
 
-import csv
 import shutil
 import sys
-from collections import Counter
 from pathlib import Path
 
-import stim
-import yaml
-from collections.abc import Callable
 
 from src.models.hardware import PlatformTag
 
