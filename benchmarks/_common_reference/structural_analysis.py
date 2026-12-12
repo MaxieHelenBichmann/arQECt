@@ -5,7 +5,6 @@ import time
 import stim
 
 from src.models.hardware import (
-    HardwareModel,
     PlatformTag,
     TrappedIonsModel,
     NeutralAtomsModel,
@@ -84,7 +83,7 @@ def run_sc_structural_analysis(hardware: SuperconductingQubitsModel, circuit: st
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_RUN_STRUCTURAL_ANALYSIS: dict[PlatformTag, Callable[[HardwareModel, stim.Circuit], tuple[dict, dict]]] = {
+_RUN_STRUCTURAL_ANALYSIS: dict[PlatformTag, Callable[..., tuple[dict, dict]]] = {
     "TI": run_ti_structural_analysis,
     "NA": run_na_structural_analysis,
     "SC": run_sc_structural_analysis,

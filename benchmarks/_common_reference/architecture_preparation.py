@@ -1,6 +1,7 @@
 """Constructs specific hardware."""
 
 import json
+from typing import Any
 import math
 from collections import Counter, defaultdict
 
@@ -17,9 +18,9 @@ from mqt.qmap.sc import Architecture as SCArchitecture
 
 from src.models.hardware import HardwareModel, PlatformTag
 from src.models.noise.noise import NoiseModel
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
-HardwareArchitecture = TIArchitecture | ZonedNeutralAtomArchitecture | SCArchitecture | CouplingMap | dict
+type HardwareArchitecture = TIArchitecture | ZonedNeutralAtomArchitecture | SCArchitecture | CouplingMap | dict
 
 # native gate sets (canonical stim gate names), matching the 1-to-1 transpilation in compilation.py
 TI_NATIVE_GATES: set[str] = {"SQRT_XX", "SQRT_X", "SQRT_Y", "M", "R"}
@@ -97,7 +98,7 @@ def prepare_na_hardware(
     ez_height = 10 * (ez_rows - 1)
     storage_y = margin + (ez_height + gap if nr_ezs == 2 else 0)
     ez_ys = [storage_y + 3 * (storage_rows - 1) + gap, margin][:nr_ezs]
-    spec = {
+    spec: dict[str, Any] = {
         "name": "zoned",
         "operation_duration": {"rydberg_gate": 0.36, "single_qubit_gate": 52, "atom_transfer": 15},  # us
         "operation_fidelity": {"rydberg_gate": 0.995, "single_qubit_gate": 0.9997, "atom_transfer": 0.999},
@@ -151,7 +152,9 @@ def prepare_na_hardware(
     # Bloqade Lanes (0.11.9 supports exactly one entanglement zone): words have equal sizes, so one trap per word, preserving the
     # coordinates and CZ pairs. Its one compilation region contains storage traps and CZ sites, with no dedicated readout zone.
     if nr_ezs == 1:
-        positions, pairs, buses = [], [], []
+        positions: list[tuple[float, float]] = []
+        pairs: list[list[int]] = []
+        buses: list[dict] = []
         storage_sites = 0
         for zone in spec["storage_zones"] + spec["entanglement_zones"]:
             grids = []
@@ -293,6 +296,7 @@ def prepare_sc_hardware(
         if best_key is None or key < best_key:
             chip, best_key = graph, key
 
+    assert chip is not None  # num_qubits >= 1
     coupling = {edge for u, v in chip.edges for edge in [(u, v), (v, u)]}  # bidirectional
     concrete_hardware = {
         "QMAP": SCArchitecture(num_qubits, coupling),
@@ -308,7 +312,7 @@ def prepare_sc_hardware(
     return abstract_model, concrete_hardware
 
 
-_PREPARE_HARDWARE: dict[PlatformTag, Callable[[dict, int], tuple[HardwareModel, dict[str, HardwareArchitecture]]]] = {
+_PREPARE_HARDWARE: dict[PlatformTag, Callable[..., tuple[HardwareModel, Mapping[str, HardwareArchitecture]]]] = {
     "TI": prepare_ti_hardware,
     "NA": prepare_na_hardware,
     "SC": prepare_sc_hardware,

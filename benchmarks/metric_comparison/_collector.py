@@ -7,6 +7,8 @@ import stim
 import yaml
 
 
+from src.models.hardware import PlatformTag
+
 from benchmarks._common_reference.compilation import _RUN_COMPILER
 from benchmarks._common_reference.structural_analysis import _RUN_STRUCTURAL_ANALYSIS
 from benchmarks._common_reference.architecture_preparation import _PREPARE_HARDWARE
@@ -14,12 +16,12 @@ from benchmarks.metric_comparison._summarizer import TARGETS
 
 
 def collect(
-    platforms: list[str],
+    platforms: list[PlatformTag],
     circuit_dir: Path,
     config_dir: Path,
     results_dir: Path,
     max_qubits: int,
-    max_compile_time: int,
+    max_compile_time: float,
     reuse: bool,
 ) -> None:
     # collect different circuits (with their task group folder)
@@ -92,7 +94,7 @@ def collect(
                     print(
                         f"[{platform}] Reusing compilation of     {circuit_name} on ({config['name']}) with {compiler} from {reused_file}..."
                     )
-                    compiled = {
+                    compiled: dict[str, float] = {
                         name: 0 for name in TARGETS["routing"][platform]
                     }  # empty per-qubit details have no rows
                     with open(reused_file, newline="") as f:

@@ -7,13 +7,15 @@ from pathlib import Path
 import stim
 import yaml
 
+from src.models.hardware import PlatformTag
+
 from benchmarks._common_reference.compilation import _RUN_COMPILER
 from benchmarks._common_reference.abstract_execution import _RUN_ABSTRACTION, _RUN_BASELINE
 from benchmarks._common_reference.architecture_preparation import _PREPARE_HARDWARE
 
 
 def collect(
-    platforms: list[str], circuit_dir: Path, config_dir: Path, results_dir: Path, max_qubits: int, max_compile_time: int
+    platforms: list[PlatformTag], circuit_dir: Path, config_dir: Path, results_dir: Path, max_qubits: int, max_compile_time: float
 ) -> None:
     # collect different circuits (flattened from data/circuits/<code family>/<task>/)
     circuits = {}

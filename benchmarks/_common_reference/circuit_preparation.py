@@ -1,4 +1,4 @@
-from src.circuits.circuit import GadgetType, QECCircuit
+from src.circuits.circuit import GadgetType, QECCircuit, QuantumState
 from collections.abc import Callable
 import stim
 from pathlib import Path
@@ -17,7 +17,7 @@ def prepare_sp_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
     stabilizers, logical_op, distance = _load_code(file)
 
     task_name = file.parent.name
-    state = "0" if "zero" in task_name else "+" if "plus" in task_name else "1" if "one" in task_name else "-"
+    state: QuantumState = "0" if "zero" in task_name else "+" if "plus" in task_name else "1" if "one" in task_name else "-"
     verification = {i: int(v) for i, v in enumerate(circuit.reference_sample())}
 
     return QECCircuit(
@@ -91,7 +91,7 @@ def prepare_se_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_PREPARE_CIRCUIT: dict[GadgetType, Callable[[Path, stim.Circuit], QECCircuit]] = {
+_PREPARE_CIRCUIT: dict[GadgetType, Callable[..., QECCircuit]] = {
     "StatePrep": prepare_sp_circ,
     "Encoding": prepare_en_circ,
     "Syndrome": prepare_se_circ,

@@ -62,6 +62,7 @@ def run_mc_analysis_sp(
         # discard results that verification does not accept (Protocol B)
         accepted_mask = np.ones(batch, dtype=bool)
 
+        assert circuit_data.verification is not None
         for index, expected in circuit_data.verification.items():
             accepted_mask &= samples[:, index] == expected
 
@@ -82,7 +83,7 @@ def run_mc_analysis_sp(
             failures += int(any(corrected))
 
         lower, upper = _confidence_interval(failures, num_accepted)
-        if failures and (upper - lower) / 2 <= max_rel_ci * failures / num_accepted:
+        if failures and lower is not None and upper is not None and (upper - lower) / 2 <= max_rel_ci * failures / num_accepted:
             break
 
     result["shots"] = shots
@@ -120,6 +121,7 @@ def run_mc_analysis_en(
     )  # first reference qubit index, after all circuit qubits
 
     experiment = stim.Circuit()
+    assert circuit_data.logical_qubits is not None
     for i, q in enumerate(circuit_data.logical_qubits):
         experiment.append("H", [reference + i])
         experiment.append("CX", [reference + i, q])
@@ -162,7 +164,7 @@ def run_mc_analysis_en(
             failures += int(any(corrected))
 
         lower, upper = _confidence_interval(failures, shots)
-        if failures and (upper - lower) / 2 <= max_rel_ci * failures / shots:
+        if failures and lower is not None and upper is not None and (upper - lower) / 2 <= max_rel_ci * failures / shots:
             break
 
     result["shots"] = shots
@@ -227,6 +229,7 @@ def run_mc_analysis_se(
 
         # compare syndrome extracted by the circuit with the initial perfect syndrome
         initial = samples[:, :existent_measurements]
+        assert circuit_data.syndrome_measurements is not None
         extracted = samples[:, [existent_measurements + i for i in circuit_data.syndrome_measurements]]
         wrong += int((extracted != initial[:, :g]).any(axis=1).sum())
 
@@ -243,7 +246,7 @@ def run_mc_analysis_se(
             failures += int(any(corrected))
 
         lower, upper = _confidence_interval(failures, shots)
-        if failures and (upper - lower) / 2 <= max_rel_ci * failures / shots:
+        if failures and lower is not None and upper is not None and (upper - lower) / 2 <= max_rel_ci * failures / shots:
             break
 
     result["shots"] = shots
@@ -262,7 +265,7 @@ def run_mc_analysis_se(
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_RUN_MONTE_CARLO: dict[GadgetType, Callable[[QECCircuit, stim.Circuit, Decoder, int, int, float], dict]] = {
+_RUN_MONTE_CARLO: dict[GadgetType, Callable[..., dict]] = {
     "StatePrep": run_mc_analysis_sp,
     "Encoding": run_mc_analysis_en,
     "Syndrome": run_mc_analysis_se,

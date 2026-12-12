@@ -39,7 +39,8 @@ def build_compiled_noisy_circuit(
             noisy_circuit.append(stim.CircuitInstruction(channel.gate_name, qubits, channel.gate_arguments, tag=tag))
 
     # original operations (one per target group) and the pending operations of each qubit
-    operations, measurement = [], {}  # operation -> its original measurement index
+    operations: list[stim.CircuitInstruction] = []
+    measurement: dict[int, int] = {}  # operation -> its original measurement index
     for op in qec_circuit.circuit:
         if op.name == "QUBIT_COORDS":
             continue
@@ -48,9 +49,9 @@ def build_compiled_noisy_circuit(
                 measurement[len(operations)] = len(measurement)
             operations.append(stim.CircuitInstruction(op.name, group, op.gate_args_copy()))
     pending: dict[int, deque[int]] = {q: deque() for q in range(qec_circuit.circuit.num_qubits)}
-    for i, gate in enumerate(operations):
+    for index, gate in enumerate(operations):
         for t in gate.targets_copy():
-            pending[t.value].append(i)
+            pending[t.value].append(index)
 
     # map each scheduled operation to its original operation (the next pending one of its qubits), check whether the compiled order is valid
     order, in_order = [], True  # trace entries with the original operation of each "op" entry
@@ -94,7 +95,7 @@ def build_compiled_noisy_circuit(
         elif not data.produces_measurements:
             add_noise(noise_model.single_qubit_gate_noise, qubits, "1q")
 
-    remap = {}  # original measurement index -> new measurement index
+    remap: dict[int, int] = {}  # original measurement index -> new measurement index
     if in_order:  # replay the compiled schedule
         for kind, qubits, waits, i in order:
             if kind == "move":
@@ -106,6 +107,7 @@ def build_compiled_noisy_circuit(
                     add_noise(noise_model.two_qubit_gate_noise, [a, b], "hw")
                 noisy_circuit.append("SWAP", [a, b], tag="swap")
             else:
+                assert i is not None  # set for "op" entries
                 if i in measurement:
                     remap[measurement[i]] = len(remap)
                 add_operation(i, [dict(zip(qubits, waits))[t.value] for t in operations[i].targets_copy()])

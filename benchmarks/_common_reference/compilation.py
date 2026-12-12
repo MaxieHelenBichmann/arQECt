@@ -9,12 +9,12 @@ import random
 import re
 import tempfile
 import time
+from typing import Any
 from collections import Counter, defaultdict
 
-from src.models.hardware import HardwareModel, PlatformTag, HardwareEvents
+from src.models.hardware import PlatformTag, HardwareEvents
 from collections.abc import Callable
 
-from benchmarks._common_reference.architecture_preparation import HardwareArchitecture
 
 import stim
 from mqt.core.ir import QuantumComputation
@@ -212,7 +212,7 @@ def run_ti_mqt_compiler(
         shuttles = Counter()  # (qubit, completed anchors) -> number of single-edge moves of that qubit there
         now, idle_time = 0, 0  # current timestep, timesteps ions wait between their gates
         trace = []  # compiled order: ("op", qubits, waits per qubit before it) one original operation, ("move", [qubit], None) one noisy move, ("swap", [a, b], None) one routing swap
-        gate_end: dict[int, int] = {}  # ion -> timestep its last gate ended
+        gate_end = {}  # ion -> timestep its last gate ended
         for kind, _, data in timeline:
             if kind == "gates":
                 for gate_id in data:
@@ -333,12 +333,13 @@ def run_na_mqt_compiler(
         )
         return min(trap, partner)
 
-    instructions, statement = [], ""
+    instructions: list[tuple[str, list, str]] = []
+    statement = ""
     for line in naviz.splitlines():
         statement += " " + line.strip()
         if statement.count("[") == statement.count("]") and statement.strip():
             words = statement.split()
-            targets = [
+            targets: list = [  # position None for statements without coordinates
                 (int(a), (float(x), float(y)) if x else None)
                 for x, y, a in re.findall(r"(?:\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)\s*)?\batom(\d+)\b", statement)
             ]
@@ -355,8 +356,8 @@ def run_na_mqt_compiler(
         Counter()
     )  # ... of which between two different CZ sites (also across entanglement zones)
     storage_moves: Counter[tuple[int, int]] = Counter()  # ... of which within the storage zone
-    move_distance: Counter[tuple[int, int]] = (
-        Counter()
+    move_distance: defaultdict[tuple[int, int], float] = (
+        defaultdict(float)
     )  # (qubit, completed anchors) -> distance (um) the atom travelled there
     positions: dict[int, tuple[float, float]] = {}
     picked_up_at: dict[int, tuple[float, float]] = {}  # atoms currently in the AOD -> where they were picked up
@@ -462,14 +463,14 @@ def run_na_bloqade_compiler(
 ) -> tuple[NeutralAtomsHardwareEvents, dict]:
     """Run Bloqade Lanes on the same trap geometry and CZ sites, using fixed row/column transport lanes (prepared in architecture_preparation.py)."""
     # 1.) 1-to-1 transpilation (one stim target group -> one native op), as for QMAP
-    gates = []
+    gate_list: list[tuple[int, int, int]] = []
     for op in circuit:
         data = stim.gate_data(op.name)
         for group in op.target_groups():
             atoms = [t.value for t in group]
             kind = 2 if data.is_two_qubit_gate else 3 if data.produces_measurements or data.is_reset else 1
-            gates.append((kind, atoms[0], atoms[-1]))
-    gates = tuple(gates)
+            gate_list.append((kind, atoms[0], atoms[-1]))
+    gates = tuple(gate_list)
     num_qubits = circuit.num_qubits
 
     # 2.) compile (all atoms start in storage), then collect a plain instruction trace for replay
@@ -507,7 +508,7 @@ def run_na_bloqade_compiler(
                 placement_strategy=placement_strategy,
             ).emit(placed, no_raise=False)
             frame, _ = AtomInterpreter(compiled.dialects, arch_spec=architecture).run(compiled)
-            instructions = []
+            instructions: list[tuple[str, Any, list]] = []
             for statement in compiled.callable_region.walk():
                 if isinstance(statement, move.Move):
                     before = frame.get(statement.current_state).data.qubit_to_locations
@@ -578,7 +579,7 @@ def run_na_bloqade_compiler(
     zone_changes: Counter[tuple[int, int]] = Counter()
     site_changes: Counter[tuple[int, int]] = Counter()
     storage_moves: Counter[tuple[int, int]] = Counter()
-    move_distance: Counter[tuple[int, int]] = Counter()
+    move_distance: defaultdict[tuple[int, int], float] = defaultdict(float)
     rearrangement_jobs = 0
     journey_start: dict[
         int, int
@@ -907,7 +908,7 @@ def run_sc_sabre_compiler(
 _RUN_COMPILER: dict[
     PlatformTag,
     dict[
-        str, Callable[[HardwareArchitecture | dict, stim.Circuit, float], tuple[HardwareModel, HardwareEvents | dict]]
+        str, Callable[..., tuple[HardwareEvents, dict]]
     ],
 ] = {
     "TI": {"IonShuttler": run_ti_mqt_compiler},

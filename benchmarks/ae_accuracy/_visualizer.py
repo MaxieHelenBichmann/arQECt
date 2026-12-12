@@ -14,6 +14,7 @@ from matplotlib.colors import LinearSegmentedColormap, Normalize
 from matplotlib.lines import Line2D
 from matplotlib.offsetbox import AnchoredOffsetbox, HPacker, PaddedBox, TextArea, VPacker
 
+from src.models.hardware import PlatformTag
 from benchmarks._common_reference.plotting import SURFACE, TEXT, TEXT_SECONDARY, MUTED, GRID, SERIES, REFERENCE, save
 from benchmarks.ae_accuracy._summarizer import (
     ALIGNMENT_GAP,
@@ -50,7 +51,7 @@ COUNT_TICKS = (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 2000
 EQUIVALENCE_FACTOR = 1.5
 
 
-def visualize(platform: list[str], results_dir: Path) -> None:
+def visualize(platform: list[PlatformTag], results_dir: Path) -> None:
     for hardware in ("TI", "NA", "SC"):
         if hardware not in platform:
             continue
@@ -308,7 +309,7 @@ def visualize_aggregated(platform: str, scores: list[dict], file_prefix: str) ->
 
         rng = np.random.default_rng(0)
         if same_quantity:
-            sections = [("Agreement: how close are the circuits to y = x?", [])]
+            sections: list[tuple[str, list]] = [("Agreement: how close are the circuits to y = x?", [])]
         else:
             sections = [
                 ("Correlation: is the order of the circuits the same?", []),
@@ -459,7 +460,7 @@ def visualize_aggregated(platform: str, scores: list[dict], file_prefix: str) ->
             sections[-1][1].append(compiler_box(compiler, g, lines))
 
         if same_quantity:
-            notes = (
+            notes: tuple[str, ...] = (
                 "rel.err = median |model − compiled| / compiled,  ratio = median model / compiled (both: compiled > 0)",
                 f"≤{EQUIVALENCE_FACTOR:g}× = share of circuits within a factor {EQUIVALENCE_FACTOR:g},"
                 "  CCC = Lin's concordance of log counts (raw / per anchor)",

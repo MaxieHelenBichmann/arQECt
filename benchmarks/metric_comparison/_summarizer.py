@@ -9,6 +9,7 @@ Paired by comparable task (same task on the same quantum error-correction code),
 
 import csv
 import warnings
+from typing import Any
 from collections import defaultdict
 from pathlib import Path
 
@@ -74,14 +75,14 @@ def summarize(results_dir: Path) -> None:
     """Per config / compiler and per platform / compiler (configs with equal weight): C, P, decisiveness and regret of every metric,
     read from the raw results."""
     warnings.simplefilter("ignore", RuntimeWarning)  # empty bootstrap replicates are expected
-    strata = defaultdict(
+    setups: defaultdict[tuple, dict] = defaultdict(
         dict
     )  # (platform, config, compiler) -> circuit -> {group, family, structural metrics, compiled values, targets}
     for file in sorted((results_dir / "raw").glob("*/*.csv")):
         with file.open(newline="") as f:
             rows = list(csv.DictReader(f))
         platform = rows[0]["platform"]
-        circuit = {
+        circuit: dict[str, Any] = {
             "group": rows[0]["group"],
             "family": rows[0]["group"].split("/")[0],
             "num_qubits": int(rows[0]["num_qubits"]),
@@ -93,16 +94,16 @@ def summarize(results_dir: Path) -> None:
                 circuit[target] = sum(circuit[value] for value in values[platform])
         if circuit.get("schedule") is not None and circuit.get("critical_path_depth"):
             circuit["stretch"] = circuit["schedule"] / circuit["critical_path_depth"]
-        strata[(platform, rows[0]["config"], rows[0]["compiler"])][rows[0]["circuit"]] = circuit
+        setups[(platform, rows[0]["config"], rows[0]["compiler"])][rows[0]["circuit"]] = circuit
 
-    families = sorted({c["family"] for circuits in strata.values() for c in circuits.values()})
+    families = sorted({c["family"] for circuits in setups.values() for c in circuits.values()})
     rng = np.random.default_rng(0)
     multiplicity = dict(
         zip(families, rng.multinomial(len(families), np.full(len(families), 1 / len(families)), size=1000).T)
     )
 
     summary = []
-    for (platform, config, compiler), circuits in sorted(strata.items()):
+    for (platform, config, compiler), circuits in sorted(setups.items()):
         for hypotheses in HYPOTHESES.values():
             for metric, (direction, target) in hypotheses.items():
                 base = {

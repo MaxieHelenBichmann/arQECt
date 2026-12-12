@@ -34,6 +34,7 @@ def prepare_dem_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circuit) -> tup
     # add detectors / observables
     n_meas = experiment.num_measurements
     g = len(circuit_data.stabilizers)
+    assert circuit_data.verification is not None
     v = len(circuit_data.verification)
 
     for j in range(g):  # D_0..D_(g-1) syndrome
@@ -65,6 +66,7 @@ def prepare_dem_en(circuit_data: QECCircuit, noisy_circuit: stim.Circuit) -> tup
     reference = max(len(circuit_data.stabilizers[0]), noisy_circuit.num_qubits)
 
     experiment = stim.Circuit()
+    assert circuit_data.logical_qubits is not None
     for i, q in enumerate(circuit_data.logical_qubits):
         experiment.append("H", [reference + i])
         experiment.append("CX", [reference + i, q])
@@ -144,6 +146,7 @@ def prepare_dem_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit) -> tup
 
     for j in range(g):  # D_0..D_(g-1) syndrome (state preservation)
         experiment.append("DETECTOR", [stim.target_rec(j - n_meas), stim.target_rec(m1 + j - n_meas)])
+    assert circuit_data.syndrome_measurements is not None
     for j, idx in enumerate(
         circuit_data.syndrome_measurements
     ):  # D_g..D_(2g-1) syndrome extraction: initial perfect vs noisily extracted stabilizer measurement
@@ -197,6 +200,8 @@ def _truncate(truncation: str, rel: float, history: list[list[float]], tail: flo
             return lead is not None and weight > lead and all(r - q < rel * r for r, q in zip(rates, history[-2]))
         case "full":
             return False
+        case _:
+            raise ValueError(f"unknown truncation {truncation}")
 
 
 def run_dem_analysis_sp(dem: tuple, truncation: str, rel: float, max_fault_sets: int) -> dict:
@@ -208,7 +213,7 @@ def run_dem_analysis_sp(dem: tuple, truncation: str, rel: float, max_fault_sets:
     e = len(error_mechanisms)
     no_fault = np.prod([1 - p for p, _ in error_mechanisms])
     error_mechanisms = [(p / (1 - p), mask) for p, mask in error_mechanisms]
-    outcomes = defaultdict(
+    outcomes: defaultdict[int, defaultdict[int, float]] = defaultdict(
         lambda: defaultdict(float)
     )  # syndrome -> logical class -> accumulated probability (accepted fault sets)
     total, accepted, failed = 0.0, 0.0, 0.0
@@ -239,7 +244,7 @@ def run_dem_analysis_sp(dem: tuple, truncation: str, rel: float, max_fault_sets:
         if stop:
             break
 
-        next_layer = defaultdict(float)
+        next_layer: defaultdict[tuple[int, int], float] = defaultdict(float)
         for (mask, last), prob in layer.items():
             for j in range(last + 1, e):
                 odds, m = error_mechanisms[j]
@@ -277,7 +282,7 @@ def run_dem_analysis_en(dem: tuple, truncation: str, rel: float, max_fault_sets:
     e = len(error_mechanisms)
     no_fault = np.prod([1 - p for p, _ in error_mechanisms])
     error_mechanisms = [(p / (1 - p), mask) for p, mask in error_mechanisms]
-    outcomes = defaultdict(lambda: defaultdict(float))  # syndrome -> logical class -> accumulated probability
+    outcomes: defaultdict[int, defaultdict[int, float]] = defaultdict(lambda: defaultdict(float))  # syndrome -> logical class -> accumulated probability
     total, failed = 0.0, 0.0
     history = []  # measured rate (failed) per enumerated weight
 
@@ -303,7 +308,7 @@ def run_dem_analysis_en(dem: tuple, truncation: str, rel: float, max_fault_sets:
         if stop:
             break
 
-        next_layer = defaultdict(float)
+        next_layer: defaultdict[tuple[int, int], float] = defaultdict(float)
         for (mask, last), prob in layer.items():
             for j in range(last + 1, e):
                 odds, m = error_mechanisms[j]
@@ -338,7 +343,7 @@ def run_dem_analysis_se(dem: tuple, truncation: str, rel: float, max_fault_sets:
     e = len(error_mechanisms)
     no_fault = np.prod([1 - p for p, _ in error_mechanisms])
     error_mechanisms = [(p / (1 - p), mask) for p, mask in error_mechanisms]
-    outcomes = defaultdict(lambda: defaultdict(float))  # syndrome -> logical class -> accumulated probability
+    outcomes: defaultdict[int, defaultdict[int, float]] = defaultdict(lambda: defaultdict(float))  # syndrome -> logical class -> accumulated probability
     total, wrong, failed = 0.0, 0.0, 0.0
     history = []  # measured rates (failed, wrong) per enumerated weight
 
@@ -366,7 +371,7 @@ def run_dem_analysis_se(dem: tuple, truncation: str, rel: float, max_fault_sets:
         if stop:
             break
 
-        next_layer = defaultdict(float)
+        next_layer: defaultdict[tuple[int, int], float] = defaultdict(float)
         for (mask, last), prob in layer.items():
             for j in range(last + 1, e):
                 odds, m = error_mechanisms[j]
@@ -398,13 +403,13 @@ def run_dem_analysis_se(dem: tuple, truncation: str, rel: float, max_fault_sets:
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_PREPARE_DEM: dict[GadgetType, Callable[[QECCircuit, stim.Circuit], tuple]] = {
+_PREPARE_DEM: dict[GadgetType, Callable[..., tuple]] = {
     "StatePrep": prepare_dem_sp,
     "Encoding": prepare_dem_en,
     "Syndrome": prepare_dem_se,
 }
 
-_RUN_DETECTOR_ERROR_MODEL: dict[GadgetType, Callable[[tuple, str, float, int], dict]] = {
+_RUN_DETECTOR_ERROR_MODEL: dict[GadgetType, Callable[..., dict]] = {
     "StatePrep": run_dem_analysis_sp,
     "Encoding": run_dem_analysis_en,
     "Syndrome": run_dem_analysis_se,

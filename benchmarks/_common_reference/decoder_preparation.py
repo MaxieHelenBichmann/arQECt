@@ -101,7 +101,7 @@ class BeliefPropOrdStat(Decoder):  # minimum-weight lookup for low-weight syndro
         self, x: np.ndarray, z: np.ndarray, paulis: str, max_weight: int
     ) -> dict[bytes, tuple[np.ndarray, np.ndarray]]:
         """syndrome -> minimum-weight error (ex, ez)"""
-        lookup = {}
+        lookup: dict[bytes, tuple[np.ndarray, np.ndarray]] = {}
         for weight in range(max_weight + 1):
             for qubits in combinations(range(self.n), weight):  # erroneous qubits
                 for errors in product(paulis, repeat=weight):  # error type per erroneous qubit
@@ -190,6 +190,7 @@ def prepare_tesseract_decoder(
             n_meas = experiment.num_measurements
             for j in range(g):  # D_0..D_(g-1) syndrome
                 experiment.append("DETECTOR", [stim.target_rec(m0 + j - n_meas)])
+            assert circuit_data.verification is not None
             for idx in (
                 circuit_data.verification
             ):  # D_g..D_(g+v-1) post-selection (0 for all decoded shots, they are accepted)
@@ -201,6 +202,7 @@ def prepare_tesseract_decoder(
             reference = max(len(circuit_data.stabilizers[0]), noisy_circuit.num_qubits)
 
             experiment = stim.Circuit()
+            assert circuit_data.logical_qubits is not None
             for i, q in enumerate(circuit_data.logical_qubits):
                 experiment.append("H", [reference + i])
                 experiment.append("CX", [reference + i, q])
@@ -265,7 +267,7 @@ def prepare_tesseract_decoder(
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_PREPARE_DECODER: dict[str, Callable[[HardwareModel, QECCircuit, stim.Circuit], Decoder]] = {
+_PREPARE_DECODER: dict[str, Callable[..., Decoder]] = {
     "BeliefPropOrdStat": prepare_bp_osd_decoder,
     "Tesseract": prepare_tesseract_decoder,
 }

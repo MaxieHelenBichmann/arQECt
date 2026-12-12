@@ -6,7 +6,6 @@ from collections import defaultdict
 import stim
 
 from src.models.hardware import (
-    HardwareModel,
     PlatformTag,
     HardwareEvents,
     TrappedIonsHardwareEvents,
@@ -133,12 +132,12 @@ def run_sc_baseline(circuit: stim.Circuit) -> tuple[SuperconductingQubitsHardwar
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_RUN_BASELINE: dict[PlatformTag, Callable[[stim.Circuit], tuple[HardwareModel, HardwareEvents | dict]]] = {
+_RUN_BASELINE: dict[PlatformTag, Callable[..., tuple[HardwareEvents, dict]]] = {
     "TI": run_ti_baseline,
     "NA": run_na_baseline,
     "SC": run_sc_baseline,
 }
 
 _RUN_ABSTRACTION: dict[
-    PlatformTag, Callable[[HardwareModel, stim.Circuit], tuple[HardwareModel, HardwareEvents | dict, stim.Circuit]]
+    PlatformTag, Callable[..., tuple[HardwareEvents, dict, stim.Circuit]]
 ] = {"TI": run_ti_abstraction, "NA": run_na_abstraction, "SC": run_sc_abstraction}

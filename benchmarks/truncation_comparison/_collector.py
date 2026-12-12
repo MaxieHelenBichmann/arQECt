@@ -35,7 +35,7 @@ def collect(
         if circuit.num_qubits <= max_qubits:
             task = circuit_file.parent.name
             if task == "syndrome_extraction":
-                gadget = "Syndrome"
+                gadget: GadgetType = "Syndrome"
             elif task == "encoding":
                 gadget = "Encoding"
                 if circuit_file.parent.parent.name in ["9-1-3", "16-1-4-bacon-shor", "49-9-4"]:  # subsystem codes

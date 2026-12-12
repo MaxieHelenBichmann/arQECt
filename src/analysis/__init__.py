@@ -1,7 +1,7 @@
 """Analysis."""
 
-from typing import Protocol
+from typing import Any, Protocol
 
 
 class MetricExtractor(Protocol):
-    def analyze(self) -> dict[str, object]: ...
+    def analyze(self) -> dict[str, Any]: ...

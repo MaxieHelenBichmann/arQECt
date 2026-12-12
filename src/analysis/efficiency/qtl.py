@@ -57,7 +57,7 @@ class QubitTimelinesAnalyzer(MetricExtractor):
         Range [0, 1], 0 if no qubit reuses a partner. Higher is better.
         """
         if isinstance(self.hw, TrappedIonsModel):
-            local_capacity = self.hw.interaction_zone_capacity - 1
+            local_capacity: float = self.hw.interaction_zone_capacity - 1
         elif isinstance(self.hw, NeutralAtomsModel):
             local_capacity = 1
         else:
@@ -85,7 +85,7 @@ class QubitTimelinesAnalyzer(MetricExtractor):
         Range [0, 2 * nr_2q_gates / nr_interacting_qubits) each, 0 if no qubit has two 2q gates. Lower is better.
         """
         if isinstance(self.hw, TrappedIonsModel):
-            local_capacity = self.hw.interaction_zone_capacity - 1
+            local_capacity: float = self.hw.interaction_zone_capacity - 1
         elif isinstance(self.hw, NeutralAtomsModel):
             local_capacity = 1
         else:
@@ -95,7 +95,7 @@ class QubitTimelinesAnalyzer(MetricExtractor):
             q: [gate.partner for gate in timeline if gate.partner is not None]
             for q, timeline in self.qtl.timelines.items()
         }
-        meetings = {
+        meetings: dict[int, defaultdict[int, list[int]]] = {
             q: defaultdict(list) for q in partners
         }  # qubit -> partner -> positions of their meetings in the qubit's partner list
         for q, p in partners.items():

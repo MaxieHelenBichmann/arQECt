@@ -17,6 +17,7 @@ Paired by comparable task or matched workload
 
 import csv
 import warnings
+from typing import Any
 from collections import defaultdict
 from pathlib import Path
 
@@ -56,15 +57,17 @@ def summarize(results_dir: Path) -> None:
     """Per config / compiler / decoder and per platform / compiler / decoder (configs with equal weight): C, P, decisiveness and regret of every
     predictor on every target, read from the raw results."""
     warnings.simplefilter("ignore", RuntimeWarning)  # empty bootstrap replicates are expected
-    setups = defaultdict(
+    setups: defaultdict[tuple, dict] = defaultdict(
         dict
     )  # setup (platform, hardware config, compiler, decoder) -> circuit -> {group, family, predictors, real costs}
     for file in sorted((results_dir / "raw").glob("*/*/*.csv")):
         with file.open(newline="") as f:
             rows = list(csv.DictReader(f))
         meta = rows[0]
-        values = {(row["source"], row["metric"]): None if row["value"] == "" else float(row["value"]) for row in rows}
-        mc = lambda metric: values.get(("mc", metric))
+        values: dict[tuple[str, str], Any] = {(row["source"], row["metric"]): None if row["value"] == "" else float(row["value"]) for row in rows}
+        def mc(metric: str) -> Any:
+            return values.get(("mc", metric))
+
 
         # real costs (skip circuits without a defined failure probability, e.g. StatePrep without accepted shots)
         if mc("logical_error_rate") is None:
@@ -86,7 +89,7 @@ def summarize(results_dir: Path) -> None:
         acceptance = 1 - mc("rejection_rate") if meta["gadget"] == "StatePrep" else 1
         t = values[("compiled", "schedule_length")] / acceptance
 
-        circuit = {
+        circuit: dict[str, Any] = {
             "group": meta["group"],
             "family": meta["group"].split("/")[0],
             "num_qubits": int(meta["num_qubits"]),

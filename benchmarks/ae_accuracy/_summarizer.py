@@ -12,6 +12,8 @@ from pathlib import Path
 import numpy as np
 from scipy.stats import kendalltau, spearmanr, theilslopes
 
+from src.models.hardware import PlatformTag
+
 BAND_SHARE = 0.8
 BOOTSTRAP_SAMPLES = 500
 F1_TOLERANCES = (0, 1, 2, 3)
@@ -23,7 +25,7 @@ TI_ION_MOVES = ("shuttles", "swaps")  # swaps count once per participating ion
 NA_ZONE_CHANGES = ("storage_entanglement", "storage_readout", "entanglement_readout", "inter_entanglement")
 
 
-def summarize(platform: list[str], results_dir: Path, max_qubits: int) -> None:
+def summarize(platform: list[PlatformTag], results_dir: Path, max_qubits: int) -> None:
     for hardware in ("TI", "NA", "SC"):
         if hardware not in platform:
             continue
@@ -207,7 +209,8 @@ def summarize_distribution(platform: str, config: str, circuits: list[list[dict]
         movement = ("swaps",)
         event_key = "swaps"
 
-    scores, shift_rows, qubit_rows = [], [], []
+    shift_rows: list[dict] = []
+    scores, qubit_rows = [], []
     nan = float("nan")
     for compiler, _, compiler_circuits in compiler_groups(circuits, lambda rows: rows[0]["compiler"]):
         for rows in compiler_circuits:

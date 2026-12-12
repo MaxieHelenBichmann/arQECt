@@ -17,8 +17,8 @@ class DAGGate:
     readout: bool = False
     predecessors: set[int] = field(default_factory=set)
     successors: set[int] = field(default_factory=set)
-    schedule_interval: tuple[int | None, int | None] = field(
-        default_factory=lambda: (None, None)
+    schedule_interval: tuple[int, int] = field(
+        default_factory=lambda: (0, 0)
     )  # (asap schedule time, alap schedule time)
 
 
@@ -45,7 +45,7 @@ class DependencyDAG(GateProcessor):
             qubits=qubits,
             readout=stim.gate_data(gate.name).produces_measurements,
             predecessors=predecessors,
-            schedule_interval=(asap_time, None),
+            schedule_interval=(asap_time, 0),  # alap time set in finalize
         )
         for q in qubits:
             self._last_gate[q] = self._index

@@ -33,7 +33,6 @@ the noisily prepared and error-corrected state actually corresponds to the right
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 
 
 import stim
@@ -119,7 +118,7 @@ class StatePreparationCircuitAnalyzer(MetricExtractor):
         #             probability of that exact fault set: P(S) = prod_{i not in S} (1 - p_i) * prod_{i in S} (p_i) = P(no fault at all, aka no mechanism fires) * prod_{i in S} p_i / (1 - p_i)
         no_fault = np.prod([1 - p for p, _ in error_mechanisms])
         error_mechanisms = [(p / (1 - p), mask) for p, mask in error_mechanisms]
-        outcomes = defaultdict(lambda: defaultdict(float))  # syndrome -> logical class -> accumulated probability
+        outcomes: defaultdict[int, defaultdict[int, float]] = defaultdict(lambda: defaultdict(float))  # syndrome -> logical class -> accumulated probability
 
         total, accepted, failed = 0.0, 0.0, 0.0
 
@@ -169,7 +168,7 @@ class StatePreparationCircuitAnalyzer(MetricExtractor):
             if sum(e - 1 - last for _, last in layer) > self.max_fault_sets:
                 break
 
-            next_layer = defaultdict(float)
+            next_layer: defaultdict[tuple[int, int], float] = defaultdict(float)
             for (mask, last), prob in layer.items():
                 for j in range(last + 1, e):
                     odds, m = error_mechanisms[j]

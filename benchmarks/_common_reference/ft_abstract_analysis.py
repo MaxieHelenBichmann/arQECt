@@ -58,7 +58,7 @@ def run_abstract_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circu
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_RUN_ABSTRACT_ANALYSIS: dict[GadgetType, Callable[[QECCircuit, stim.Circuit, int], dict]] = {
+_RUN_ABSTRACT_ANALYSIS: dict[GadgetType, Callable[..., dict]] = {
     "StatePrep": run_abstract_analysis_sp,
     "Encoding": run_abstract_analysis_en,
     "Syndrome": run_abstract_analysis_se,

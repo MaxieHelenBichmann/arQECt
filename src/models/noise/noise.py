@@ -33,7 +33,7 @@ ErrorType = Literal[
     "Loss",
     "Measurement",
 ]
-IdleErrorType = Literal["ThermalRelaxation"]
+IdleErrorType = Literal["ThermalRelaxation", "None"]
 
 
 @dataclass

@@ -7,6 +7,7 @@ import stim
 import yaml
 
 from src.circuits.circuit import GadgetType
+from src.models.hardware import PlatformTag
 
 from benchmarks._common_reference.compilation import _RUN_COMPILER
 from benchmarks._common_reference.circuit_preparation import _PREPARE_CIRCUIT
@@ -21,13 +22,13 @@ from src.evaluation.costs import _ROBUSTNESS_EVALUATION, _cost_efficiency
 
 
 def collect(
-    platforms: list[str],
-    gadgets: list[str],
+    platforms: list[PlatformTag],
+    gadgets: list[GadgetType],
     circuit_dir: Path,
     config_dir: Path,
     results_dir: Path,
     max_qubits: int,
-    max_compile_time: int,
+    max_compile_time: float,
     max_shots: int,
     batch_size: int,
     max_rel_ci: float,
@@ -40,7 +41,7 @@ def collect(
         if circuit.num_qubits <= max_qubits:
             task = circuit_file.parent.name
             if task == "syndrome_extraction":
-                gadget = "Syndrome"
+                gadget: GadgetType = "Syndrome"
             elif task == "encoding":
                 gadget = "Encoding"
                 if circuit_file.parent.parent.name in ["9-1-3", "16-1-4-bacon-shor", "49-9-4"]:  # subsystem codes

@@ -56,8 +56,8 @@ class CircuitAnalyzer:
             QubitTimelinesAnalyzer(qtl, self.hardware),
         ]
 
-        structural_metrics = {}
-        execution_metrics = {}
+        structural_metrics: dict = {}
+        execution_metrics: dict = {}
         for analyzer in efficiency_analyzer:
             result = analyzer.analyze()
             structural_metrics.update(result["compilation"])
@@ -65,7 +65,7 @@ class CircuitAnalyzer:
 
         match circuit.gadget:
             case "StatePrep":
-                quality_analyzer = [
+                quality_analyzer: list[MetricExtractor] = [
                     StatePreparationCircuitAnalyzer(
                         self.hardware.noisy_circuit,
                         circuit.stabilizers,

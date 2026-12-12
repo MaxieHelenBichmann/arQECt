@@ -35,7 +35,7 @@ def collect(
         if circuit.num_qubits <= max_qubits:
             task = circuit_file.parent.name
             if task == "syndrome_extraction":
-                gadget = "Syndrome"
+                gadget: GadgetType = "Syndrome"
             elif task == "encoding":
                 gadget = "Encoding"
                 if circuit_file.parent.parent.name in ["9-1-3", "16-1-4-bacon-shor", "49-9-4"]:  # subsystem codes
@@ -81,8 +81,9 @@ def collect(
                 _, _, noisy_circuit = _RUN_ABSTRACTION[config["platform"]](hardware=abstract_hardware, circuit=circuit)
 
                 # encoders: analyze the real noisy circuit (noisy input) and a version without noise on the input qubits before their first gate (clean input)
-                variants = {gadget: noisy_circuit}
+                variants: dict[str, stim.Circuit] = {gadget: noisy_circuit}
                 if gadget == "Encoding":
+                    assert qec_circuit.logical_qubits is not None 
                     clean_input_circuit = stim.Circuit()
                     started = set()
                     for op in noisy_circuit.flattened():
