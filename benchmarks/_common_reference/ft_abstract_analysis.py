@@ -1,5 +1,3 @@
-
-
 from src.circuits.circuit import GadgetType, QECCircuit
 from collections.abc import Callable
 import stim
@@ -9,8 +7,6 @@ import time
 from src.analysis.robustness.encoder import EncoderCircuitAnalyzer
 from src.analysis.robustness.state_prep import StatePreparationCircuitAnalyzer
 from src.analysis.robustness.syndrome_extract import SyndromeExtractionAnalyzer
-
-
 
 
 def run_abstract_analysis_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, max_fault_sets: int) -> dict:
@@ -28,39 +24,42 @@ def run_abstract_analysis_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circu
     result["wall_clock_s"] = t
     return result
 
+
 def run_abstract_analysis_en(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, max_fault_sets: int) -> dict:
     analyzer = EncoderCircuitAnalyzer(
-            noisy_circuit,
-            stabilizers=circuit_data.stabilizers,
-            logical_operators=circuit_data.logical_operators,
-            max_fault_sets=max_fault_sets,
-            logical_qubits=circuit_data.logical_qubits
+        noisy_circuit,
+        stabilizers=circuit_data.stabilizers,
+        logical_operators=circuit_data.logical_operators,
+        max_fault_sets=max_fault_sets,
+        logical_qubits=circuit_data.logical_qubits,
     )
     start = time.perf_counter()
     result = analyzer.analyze()
     t = time.perf_counter() - start
     result["wall_clock_s"] = t
     return result
+
 
 def run_abstract_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, max_fault_sets: int) -> dict:
     analyzer = SyndromeExtractionAnalyzer(
-                noisy_circuit,
-                stabilizers=circuit_data.stabilizers,
-                logical_operators=circuit_data.logical_operators,
-                max_fault_sets=max_fault_sets,
-                syndrome_measurements=circuit_data.syndrome_measurements
+        noisy_circuit,
+        stabilizers=circuit_data.stabilizers,
+        logical_operators=circuit_data.logical_operators,
+        max_fault_sets=max_fault_sets,
+        syndrome_measurements=circuit_data.syndrome_measurements,
     )
     start = time.perf_counter()
     result = analyzer.analyze()
     t = time.perf_counter() - start
     result["wall_clock_s"] = t
     return result
-    
+
+
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_RUN_ABSTRACT_ANALYSIS : dict[GadgetType, Callable[[QECCircuit, stim.Circuit, int], dict]] = {
+_RUN_ABSTRACT_ANALYSIS: dict[GadgetType, Callable[[QECCircuit, stim.Circuit, int], dict]] = {
     "StatePrep": run_abstract_analysis_sp,
     "Encoding": run_abstract_analysis_en,
-    "Syndrome": run_abstract_analysis_se
+    "Syndrome": run_abstract_analysis_se,
 }

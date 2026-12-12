@@ -26,7 +26,7 @@ from benchmarks.ae_accuracy._summarizer import (
     power_law_fit,
 )
 
-BASELINE, FIT =  "#c3c2b7", "#0d366b"
+BASELINE, FIT = "#c3c2b7", "#0d366b"
 PER_GATE_COLORS = ["#13917f", "#86a01b"]  # per-gate model per compiler: cool teal-green, warm olive-green
 RING_SIZE, RING_WIDTH = 40, 1.4
 # one color ramp (shade = qubits in circuit), color and marker per compiler, with QMAP first (blue)
@@ -66,7 +66,11 @@ def read(file) -> list[dict]:
     with open(file, newline="") as f:
         return [
             {
-                k: v if k in ("config", "compiler", "circuit") else int(v) if v.lstrip("-").isdigit() else float(v or "nan")
+                k: v
+                if k in ("config", "compiler", "circuit")
+                else int(v)
+                if v.lstrip("-").isdigit()
+                else float(v or "nan")
                 for k, v in row.items()
             }
             for row in csv.DictReader(f)
@@ -102,7 +106,15 @@ def compiler_box(compiler: str, g: int, lines: list[str]) -> PaddedBox:
 
 
 def style(
-    fig, ax, title: str, subtitle: str, x_label: str, y_label: str, sections=(), notes: tuple[str, ...] = (), compilers=()
+    fig,
+    ax,
+    title: str,
+    subtitle: str,
+    x_label: str,
+    y_label: str,
+    sections=(),
+    notes: tuple[str, ...] = (),
+    compilers=(),
 ) -> None:
     """Style the axes, then put a compact legend, the sections (bold header or None, compiler boxes side by side),
     and the notes below it. Legend entries labelled "<compiler>: ..." form one column per compiler (in `compilers` order),
@@ -127,7 +139,9 @@ def style(
     columns = [[label for label in labels if label.startswith(f"{compiler}: ")] for compiler in compilers]
     shared = [label for label in labels if not any(label in column for column in columns)]
     handle_of = dict(zip(labels, handles))
-    if len(columns) == 2:  # filled column by column: shared entries pairwise on top, then QMAP left, other compiler right
+    if (
+        len(columns) == 2
+    ):  # filled column by column: shared entries pairwise on top, then QMAP left, other compiler right
         if len(shared) % 2:  # an invisible blank entry next to an odd shared entry keeps the compiler rows aligned
             shared, handle_of[""] = [*shared, ""], Line2D([], [], linestyle="none")
         order = shared[0::2] + columns[0] + shared[1::2] + columns[1]
@@ -193,7 +207,15 @@ def visualize_aggregated(platform: str, scores: list[dict], file_prefix: str) ->
     scores = sorted(scores, key=lambda c: c["num_qubits"])
     if platform == "TI":
         plots = [
-            ("iz_entries", "IZ entries", "iz_entries", "iz_entries", "abstract IZ entries", "compiled IZ entries", True),
+            (
+                "iz_entries",
+                "IZ entries",
+                "iz_entries",
+                "iz_entries",
+                "abstract IZ entries",
+                "compiled IZ entries",
+                True,
+            ),
             (
                 "iz_evictions",
                 "IZ evictions",
@@ -303,10 +325,28 @@ def visualize_aggregated(platform: str, scores: list[dict], file_prefix: str) ->
             px_per_gate = [x if x else x_zero for x in xs_per_gate]
             py = [y if y else y_zero for y in ys]
             marker = COMPILER_MARKERS[g]
-            ax.plot([], [], marker=marker, markersize=7, linestyle="none", color=COMPILER_COLORS[g], alpha=0.7,
-                    label=f"{compiler}: abstract model")
-            ax.plot([], [], marker=marker, markersize=6, linestyle="none", markerfacecolor="none", alpha=0.7,
-                    markeredgecolor=PER_GATE_COLORS[g], markeredgewidth=1.4, label=f"{compiler}: per-gate model")
+            ax.plot(
+                [],
+                [],
+                marker=marker,
+                markersize=7,
+                linestyle="none",
+                color=COMPILER_COLORS[g],
+                alpha=0.7,
+                label=f"{compiler}: abstract model",
+            )
+            ax.plot(
+                [],
+                [],
+                marker=marker,
+                markersize=6,
+                linestyle="none",
+                markerfacecolor="none",
+                alpha=0.7,
+                markeredgecolor=PER_GATE_COLORS[g],
+                markeredgewidth=1.4,
+                label=f"{compiler}: per-gate model",
+            )
             ax.scatter(
                 px_per_gate,
                 py,
@@ -335,7 +375,9 @@ def visualize_aggregated(platform: str, scores: list[dict], file_prefix: str) ->
             ys_per_anchor = (np.array(ys)[sizes > 0] / sizes[sizes > 0]).tolist()
             models = (("abstract", xs), ("per-gate", xs_per_gate))
             if same_quantity:
-                lines = [f"{'':<10}{'rel.err':>8}{'≤' + f'{EQUIVALENCE_FACTOR:g}×':>7}{'ratio':>8}{'CCC':>6}{'/anchor':>9}"]
+                lines = [
+                    f"{'':<10}{'rel.err':>8}{'≤' + f'{EQUIVALENCE_FACTOR:g}×':>7}{'ratio':>8}{'CCC':>6}{'/anchor':>9}"
+                ]
                 zeros = 0
                 for model, counts in models:
                     errors = [abs(x - y) / y for x, y in zip(counts, ys) if y > 0]
@@ -398,10 +440,15 @@ def visualize_aggregated(platform: str, scores: list[dict], file_prefix: str) ->
                         corr, fit = correlation(values, targets, rng), power_law_fit(values, targets)
                         correlation_lines.append(
                             f"{label:<10}"
-                            + (f"{f'{corr[0]:5.2f} [{corr[1]:.2f}, {corr[2]:.2f}]':<22}{corr[3]:>5.2f}" if corr else "no variation")
+                            + (
+                                f"{f'{corr[0]:5.2f} [{corr[1]:.2f}, {corr[2]:.2f}]':<22}{corr[3]:>5.2f}"
+                                if corr
+                                else "no variation"
+                            )
                         )
                         lines.append(
-                            f"{label:<10}" + (f"{f'{fit[0]:5.2f} [{fit[1]:.2f}, {fit[2]:.2f}]':<22}{fit[4]:>5.2g}" if fit else "–")
+                            f"{label:<10}"
+                            + (f"{f'{fit[0]:5.2f} [{fit[1]:.2f}, {fit[2]:.2f}]':<22}{fit[4]:>5.2g}" if fit else "–")
                         )
                         zeros = max(zeros, fit[5] if fit else 0)
                 if zeros:
@@ -429,7 +476,14 @@ def visualize_aggregated(platform: str, scores: list[dict], file_prefix: str) ->
         qubit_colorbars(fig, ax, mappables)
         compilers = ", ".join(compiler for compiler, *_ in groups)
         style(
-            fig, ax, f"{config}: {title}", subtitle, x_label, f"{y_label} ({compilers})", sections, notes,
+            fig,
+            ax,
+            f"{config}: {title}",
+            subtitle,
+            x_label,
+            f"{y_label} ({compilers})",
+            sections,
+            notes,
             compilers=[compiler for compiler, *_ in groups],
         )
         save(fig, f"{file_prefix}__{name}.png")
@@ -519,7 +573,10 @@ def plot_location_agreement(config: str, subtitle: str, results, event: str, fil
             )
             medians = np.median(f1s, axis=0)
             ax.plot(offsets, medians, color=color, linewidth=2.5, marker=COMPILER_MARKERS[g], zorder=4 - g)
-            lines.append("median F1  " + "  ".join(f"{'±' + str(t) if t else 'exact'} {m:.2f}" for t, m in zip(F1_TOLERANCES, medians)))
+            lines.append(
+                "median F1  "
+                + "  ".join(f"{'±' + str(t) if t else 'exact'} {m:.2f}" for t, m in zip(F1_TOLERANCES, medians))
+            )
         boxes.append(compiler_box(compiler, g, lines))
     ax.set_xticks(F1_TOLERANCES, [f"±{t}" if t else "exact" for t in F1_TOLERANCES])
     ax.set_ylim(0, 1.04)
@@ -695,7 +752,15 @@ def plot_event_amount(
             zorder=4 - g,
         )
         mappables.append((compiler, g, points))
-        ax.scatter([], [], s=22, marker=COMPILER_MARKERS[g], color=COMPILER_COLORS[g], alpha=0.6, label=f"{compiler}: one qubit")
+        ax.scatter(
+            [],
+            [],
+            s=22,
+            marker=COMPILER_MARKERS[g],
+            color=COMPILER_COLORS[g],
+            alpha=0.6,
+            label=f"{compiler}: one qubit",
+        )
         lines = [f"qubits: {len(shares)}"]
         if len(shares):
             m, a = shares[:, 0], shares[:, 1]
@@ -732,5 +797,7 @@ def plot_event_amount(
             f"zero shares: missed = compiled {zero_events} but no abstract ones, invented = the reverse,"
             " not involved = neither (correct)"
         )
-    style(fig, ax, title, subtitle, x_label, y_label, [(None, boxes)], tuple(notes), compilers=[c for c, _, _ in results])
+    style(
+        fig, ax, title, subtitle, x_label, y_label, [(None, boxes)], tuple(notes), compilers=[c for c, _, _ in results]
+    )
     save(fig, file)

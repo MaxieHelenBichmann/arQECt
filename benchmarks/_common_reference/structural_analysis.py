@@ -4,7 +4,13 @@ import time
 
 import stim
 
-from src.models.hardware import HardwareModel, PlatformTag, TrappedIonsModel, NeutralAtomsModel, SuperconductingQubitsModel
+from src.models.hardware import (
+    HardwareModel,
+    PlatformTag,
+    TrappedIonsModel,
+    NeutralAtomsModel,
+    SuperconductingQubitsModel,
+)
 from collections.abc import Callable
 
 from src.analysis.processor import CircuitProcessor
@@ -21,7 +27,12 @@ def run_ti_structural_analysis(hardware: TrappedIonsModel, circuit: stim.Circuit
     dag, gd, wig, qtl = DependencyDAG(), GateDistribution(), InteractionGraph(), QubitTimelines()
     CircuitProcessor(dag, gd, wig, qtl).run(circuit)
     metrics = {}
-    for analyzer in [DependencyDAGAnalyzer(dag, hardware), GateDistributionAnalyzer(gd, hardware), InteractionGraphAnalyzer(wig, hardware), QubitTimelinesAnalyzer(qtl, hardware)]:
+    for analyzer in [
+        DependencyDAGAnalyzer(dag, hardware),
+        GateDistributionAnalyzer(gd, hardware),
+        InteractionGraphAnalyzer(wig, hardware),
+        QubitTimelinesAnalyzer(qtl, hardware),
+    ]:
         result = analyzer.analyze()
         metrics.update(result["compilation"])
         metrics.update(result["runtime"])
@@ -36,7 +47,12 @@ def run_na_structural_analysis(hardware: NeutralAtomsModel, circuit: stim.Circui
     dag, gd, wig, qtl = DependencyDAG(), GateDistribution(), InteractionGraph(), QubitTimelines()
     CircuitProcessor(dag, gd, wig, qtl).run(circuit)
     metrics = {}
-    for analyzer in [DependencyDAGAnalyzer(dag, hardware), GateDistributionAnalyzer(gd, hardware), InteractionGraphAnalyzer(wig, hardware), QubitTimelinesAnalyzer(qtl, hardware)]:
+    for analyzer in [
+        DependencyDAGAnalyzer(dag, hardware),
+        GateDistributionAnalyzer(gd, hardware),
+        InteractionGraphAnalyzer(wig, hardware),
+        QubitTimelinesAnalyzer(qtl, hardware),
+    ]:
         result = analyzer.analyze()
         metrics.update(result["compilation"])
         metrics.update(result["runtime"])
@@ -51,7 +67,12 @@ def run_sc_structural_analysis(hardware: SuperconductingQubitsModel, circuit: st
     dag, gd, wig, qtl = DependencyDAG(), GateDistribution(), InteractionGraph(), QubitTimelines()
     CircuitProcessor(dag, gd, wig, qtl).run(circuit)
     metrics = {}
-    for analyzer in [DependencyDAGAnalyzer(dag, hardware), GateDistributionAnalyzer(gd, hardware), InteractionGraphAnalyzer(wig, hardware), QubitTimelinesAnalyzer(qtl, hardware)]:
+    for analyzer in [
+        DependencyDAGAnalyzer(dag, hardware),
+        GateDistributionAnalyzer(gd, hardware),
+        InteractionGraphAnalyzer(wig, hardware),
+        QubitTimelinesAnalyzer(qtl, hardware),
+    ]:
         result = analyzer.analyze()
         metrics.update(result["compilation"])
         metrics.update(result["runtime"])
@@ -59,11 +80,12 @@ def run_sc_structural_analysis(hardware: SuperconductingQubitsModel, circuit: st
 
     return metrics, {"wall_clock_s": wall_clock_s}
 
+
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_RUN_STRUCTURAL_ANALYSIS : dict[PlatformTag, Callable[[HardwareModel, stim.Circuit], tuple[dict, dict]]] = {
+_RUN_STRUCTURAL_ANALYSIS: dict[PlatformTag, Callable[[HardwareModel, stim.Circuit], tuple[dict, dict]]] = {
     "TI": run_ti_structural_analysis,
     "NA": run_na_structural_analysis,
-    "SC": run_sc_structural_analysis
+    "SC": run_sc_structural_analysis,
 }

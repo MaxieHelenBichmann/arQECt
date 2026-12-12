@@ -35,7 +35,9 @@ def make_noise_model(
 
 
 def make_model(nr_qubits: int, topology: dict[int, int], seed: int = 42, **noise_kwargs) -> SuperconductingQubitsModel:
-    return SuperconductingQubitsModel(nr_qubits, DURATIONS, topology, NATIVE_GATES, make_noise_model(**noise_kwargs), seed)
+    return SuperconductingQubitsModel(
+        nr_qubits, DURATIONS, topology, NATIVE_GATES, make_noise_model(**noise_kwargs), seed
+    )
 
 
 def run(

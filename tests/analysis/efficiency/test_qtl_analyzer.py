@@ -39,12 +39,15 @@ def test_average_interaction_reuse_distance():
     assert analyze("CX 0 1\nCX 1 2", TrappedIonsModel(2, 1, NATIVE_GATES))["average_interaction_reuse_distance"] == 0.0
 
 
-@pytest.mark.parametrize("hardware, expected", [
-    (TrappedIonsModel(2, 1, NATIVE_GATES), 0.5),  # local capacity 1: qubit 0's reuse has 1 other partner in between
-    (TrappedIonsModel(3, 1, NATIVE_GATES), 1.0),  # local capacity 2: both reuses fit
-    (NeutralAtomsModel(1, 1, NATIVE_GATES), 0.5),  # only back-to-back reuses fit
-    (SuperconductingQubitsModel(3, DURATIONS, {2: 3}, NATIVE_GATES), 1.0),  # average degree 2
-])
+@pytest.mark.parametrize(
+    "hardware, expected",
+    [
+        (TrappedIonsModel(2, 1, NATIVE_GATES), 0.5),  # local capacity 1: qubit 0's reuse has 1 other partner in between
+        (TrappedIonsModel(3, 1, NATIVE_GATES), 1.0),  # local capacity 2: both reuses fit
+        (NeutralAtomsModel(1, 1, NATIVE_GATES), 0.5),  # only back-to-back reuses fit
+        (SuperconductingQubitsModel(3, DURATIONS, {2: 3}, NATIVE_GATES), 1.0),  # average degree 2
+    ],
+)
 def test_capacity_constrained_reuse(hardware, expected: float):
     assert analyze(CIRCUIT, hardware)["capacity_constrained_reuse"] == expected
 
@@ -84,13 +87,20 @@ def test_activity_imbalance():
 
 def test_average_1q_run_length():
     # qubit 0: SN SN EN SN -> runs 2, 1 | qubit 1: EN SN -> run 1
-    assert analyze("H 0\nR 0\nCX 0 1\nH 0\nH 1", TrappedIonsModel(2, 1, NATIVE_GATES))["average_1q_run_length"] == pytest.approx(4 / 3)
+    assert analyze("H 0\nR 0\nCX 0 1\nH 0\nH 1", TrappedIonsModel(2, 1, NATIVE_GATES))[
+        "average_1q_run_length"
+    ] == pytest.approx(4 / 3)
     assert analyze("CX 0 1", TrappedIonsModel(2, 1, NATIVE_GATES))["average_1q_run_length"] == 0.0
 
 
-@pytest.mark.parametrize("hardware", [
-    TrappedIonsModel(2, 2, NATIVE_GATES), NeutralAtomsModel(2, 2, NATIVE_GATES), SuperconductingQubitsModel(7, DURATIONS, {2: 6, 3: 1}, NATIVE_GATES),
-])
+@pytest.mark.parametrize(
+    "hardware",
+    [
+        TrappedIonsModel(2, 2, NATIVE_GATES),
+        NeutralAtomsModel(2, 2, NATIVE_GATES),
+        SuperconductingQubitsModel(7, DURATIONS, {2: 6, 3: 1}, NATIVE_GATES),
+    ],
+)
 def test_steane_metrics_are_within_their_ranges(hardware):
     result = analyze(STEANE, hardware)
 

@@ -11,33 +11,53 @@ from src.models.hardware import HardwareModel, TrappedIonsModel, Superconducting
 if TYPE_CHECKING:
     from src.structure.interaction_graph import InteractionGraph
 
+
 class InteractionGraphAnalyzer(MetricExtractor):
     def __init__(self, wig: InteractionGraph, hardware: HardwareModel):
         self.wig = wig
         self.hw = hardware
 
-    def analyze(self) -> dict[str, object]: # assume valid hardware parameters (especially capacities >0, SC topology has at least as many qubits as the wig), symmetric wig
-        runtime_result : dict[str, object] = {}
-        compilation_result : dict[str, object] = {}
+    def analyze(
+        self,
+    ) -> dict[
+        str, object
+    ]:  # assume valid hardware parameters (especially capacities >0, SC topology has at least as many qubits as the wig), symmetric wig
+        runtime_result: dict[str, object] = {}
+        compilation_result: dict[str, object] = {}
 
-        if len(self.wig.graph) == 0: # no 2q gates -> metrics undefined
-            for key in ["fraction_of_partner_capacity_exceeding_qubits", "weighted_fraction_of_partner_capacity_exceeding_qubits",
-                        "fraction_of_effective_partner_capacity_exceeding_qubits", "max_partner_capacity_ratio",
-                        "average_interaction_partner_diversity", "average_interaction_entropy", "average_effective_partner_number",
-                        "statically_servable_interaction_fraction", "capacity_constrained_qubit_partition",
-                        "non_bipartite_interaction_fraction"]:
+        if len(self.wig.graph) == 0:  # no 2q gates -> metrics undefined
+            for key in [
+                "fraction_of_partner_capacity_exceeding_qubits",
+                "weighted_fraction_of_partner_capacity_exceeding_qubits",
+                "fraction_of_effective_partner_capacity_exceeding_qubits",
+                "max_partner_capacity_ratio",
+                "average_interaction_partner_diversity",
+                "average_interaction_entropy",
+                "average_effective_partner_number",
+                "statically_servable_interaction_fraction",
+                "capacity_constrained_qubit_partition",
+                "non_bipartite_interaction_fraction",
+            ]:
                 runtime_result[key] = None
             return {"runtime": runtime_result, "compilation": compilation_result}
 
         # partner capacity
-        runtime_result["fraction_of_partner_capacity_exceeding_qubits"] = self._fraction_of_partner_capacity_exceeding_qubits()
-        runtime_result["weighted_fraction_of_partner_capacity_exceeding_qubits"] = self._weighted_fraction_of_partner_capacity_exceeding_qubits()
-        runtime_result["fraction_of_effective_partner_capacity_exceeding_qubits"] = self._fraction_of_effective_partner_capacity_exceeding_qubits()
+        runtime_result["fraction_of_partner_capacity_exceeding_qubits"] = (
+            self._fraction_of_partner_capacity_exceeding_qubits()
+        )
+        runtime_result["weighted_fraction_of_partner_capacity_exceeding_qubits"] = (
+            self._weighted_fraction_of_partner_capacity_exceeding_qubits()
+        )
+        runtime_result["fraction_of_effective_partner_capacity_exceeding_qubits"] = (
+            self._fraction_of_effective_partner_capacity_exceeding_qubits()
+        )
         runtime_result["max_partner_capacity_ratio"] = self._max_partner_capacity_ratio()
 
         # interaction spread
         runtime_result["average_interaction_partner_diversity"] = self._average_interaction_partner_diversity()
-        runtime_result["average_interaction_entropy"], runtime_result["average_effective_partner_number"] = self._average_interaction_entropy()
+        runtime_result["average_interaction_entropy"], runtime_result["average_effective_partner_number"] = (
+            self._average_interaction_entropy()
+        )
 
         # global structure vs. hardware
         runtime_result["statically_servable_interaction_fraction"] = self._statically_servable_interaction_fraction()
@@ -73,7 +93,10 @@ class InteractionGraphAnalyzer(MetricExtractor):
             hw_degrees = sorted((deg for deg, n in self.hw.topology.items() for _ in range(n)), reverse=True)
             capacity = dict(zip(sorted(self.wig.graph, key=lambda q: len(self.wig.graph[q]), reverse=True), hw_degrees))
 
-        non_local = [1 - sum(sorted(neighbors.values(), reverse=True)[:capacity[q]]) / sum(neighbors.values()) for q, neighbors in self.wig.graph.items()]
+        non_local = [
+            1 - sum(sorted(neighbors.values(), reverse=True)[: capacity[q]]) / sum(neighbors.values())
+            for q, neighbors in self.wig.graph.items()
+        ]
         return sum(non_local) / len(non_local)
 
     def _fraction_of_effective_partner_capacity_exceeding_qubits(self) -> float:
@@ -116,7 +139,9 @@ class InteractionGraphAnalyzer(MetricExtractor):
 
         Range [0, 1]. Lower is better (1 = all-to-all interaction).
         """
-        return sum(len(neighbors) / (len(self.wig.graph) - 1) for neighbors in self.wig.graph.values()) / len(self.wig.graph)
+        return sum(len(neighbors) / (len(self.wig.graph) - 1) for neighbors in self.wig.graph.values()) / len(
+            self.wig.graph
+        )
 
     def _average_interaction_entropy(self) -> tuple[float, float]:
         """Mean Shannon entropy (bits) of each qubit's interaction weight distribution over its partners, and the mean effective number of partners.
@@ -144,7 +169,9 @@ class InteractionGraphAnalyzer(MetricExtractor):
             hw_degrees = sorted((deg for deg, n in self.hw.topology.items() for _ in range(n)), reverse=True)
             capacity = dict(zip(sorted(self.wig.graph, key=lambda q: len(self.wig.graph[q]), reverse=True), hw_degrees))
 
-        edges = sorted(((w, a, b) for a, neighbors in self.wig.graph.items() for b, w in neighbors.items() if a < b), reverse=True)
+        edges = sorted(
+            ((w, a, b) for a, neighbors in self.wig.graph.items() for b, w in neighbors.items() if a < b), reverse=True
+        )
         served, total = 0, 0
         for w, a, b in edges:
             if capacity[a] > 0 and capacity[b] > 0:
@@ -170,7 +197,7 @@ class InteractionGraphAnalyzer(MetricExtractor):
             capacity = dict(zip(sorted(self.wig.graph, key=lambda q: len(self.wig.graph[q]), reverse=True), hw_degrees))
 
         group_of: dict[int, int] = {}
-        center: dict[int, int] = {} # group -> seed qubit
+        center: dict[int, int] = {}  # group -> seed qubit
         nr_groups = 0
         while len(group_of) < len(self.wig.graph):
             seed = max((q for q in self.wig.graph if q not in group_of), key=lambda q: sum(self.wig.graph[q].values()))
@@ -181,7 +208,9 @@ class InteractionGraphAnalyzer(MetricExtractor):
                 if star:
                     weight_into_group = {q: self.wig.graph[seed].get(q, 0) for q in self.wig.graph if q not in group_of}
                 else:
-                    weight_into_group = {q: sum(self.wig.graph[g].get(q, 0) for g in group) for q in self.wig.graph if q not in group_of}
+                    weight_into_group = {
+                        q: sum(self.wig.graph[g].get(q, 0) for g in group) for q in self.wig.graph if q not in group_of
+                    }
                 if not weight_into_group or max(weight_into_group.values()) == 0:
                     break
                 best = max(weight_into_group, key=weight_into_group.__getitem__)
@@ -189,7 +218,12 @@ class InteractionGraphAnalyzer(MetricExtractor):
                 group_of[best] = nr_groups
             nr_groups += 1
 
-        cut = sum(w for a, neighbors in self.wig.graph.items() for b, w in neighbors.items() if a < b and (group_of[a] != group_of[b] or (star and center[group_of[a]] not in (a, b))))
+        cut = sum(
+            w
+            for a, neighbors in self.wig.graph.items()
+            for b, w in neighbors.items()
+            if a < b and (group_of[a] != group_of[b] or (star and center[group_of[a]] not in (a, b)))
+        )
         total = sum(w for a, neighbors in self.wig.graph.items() for b, w in neighbors.items() if a < b)
         return cut / total
 
@@ -201,9 +235,13 @@ class InteractionGraphAnalyzer(MetricExtractor):
         """
         side: dict[int, int] = {}
         for q in sorted(self.wig.graph, key=lambda q: sum(self.wig.graph[q].values()), reverse=True):
-            weight_to_side = [sum(w for neighbor, w in self.wig.graph[q].items() if side.get(neighbor) == s) for s in (0, 1)]
+            weight_to_side = [
+                sum(w for neighbor, w in self.wig.graph[q].items() if side.get(neighbor) == s) for s in (0, 1)
+            ]
             side[q] = 0 if weight_to_side[0] <= weight_to_side[1] else 1
 
-        same_side = sum(w for a, neighbors in self.wig.graph.items() for b, w in neighbors.items() if a < b and side[a] == side[b])
+        same_side = sum(
+            w for a, neighbors in self.wig.graph.items() for b, w in neighbors.items() if a < b and side[a] == side[b]
+        )
         total = sum(w for a, neighbors in self.wig.graph.items() for b, w in neighbors.items() if a < b)
         return same_side / total

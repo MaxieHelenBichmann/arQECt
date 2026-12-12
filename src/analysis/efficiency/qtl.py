@@ -18,13 +18,16 @@ class QubitTimelinesAnalyzer(MetricExtractor):
         self.hw = hardware
 
     def analyze(self) -> dict[str, object]:
-        runtime_result : dict[str, object] = {}
-        compilation_result : dict[str, object] = {}
+        runtime_result: dict[str, object] = {}
+        compilation_result: dict[str, object] = {}
 
         # reuse metrics
         runtime_result["average_interaction_reuse_distance"] = self._average_interaction_reuse_distance()
         runtime_result["capacity_constrained_reuse"] = self._capacity_constrained_reuse()
-        runtime_result["partner_switches_per_qubit"], runtime_result["capacity_constrained_partner_switches_per_qubit"] = self._partner_switches_per_qubit()
+        (
+            runtime_result["partner_switches_per_qubit"],
+            runtime_result["capacity_constrained_partner_switches_per_qubit"],
+        ) = self._partner_switches_per_qubit()
 
         # composition
         runtime_result["share_mid_circuit_measurements"] = self._share_mid_circuit_measurements()
@@ -62,7 +65,7 @@ class QubitTimelinesAnalyzer(MetricExtractor):
 
         fits, reuses = 0, 0
         for timeline in self.qtl.timelines.values():
-            last_seen: dict[int, int] = {} 
+            last_seen: dict[int, int] = {}
             for i, gate in enumerate(timeline):
                 if gate.partner is None:
                     continue
@@ -88,8 +91,13 @@ class QubitTimelinesAnalyzer(MetricExtractor):
         else:
             local_capacity = sum(deg * n for deg, n in self.hw.topology.items()) / sum(self.hw.topology.values())
 
-        partners = {q: [gate.partner for gate in timeline if gate.partner is not None] for q, timeline in self.qtl.timelines.items()}
-        meetings = {q: defaultdict(list) for q in partners}  # qubit -> partner -> positions of their meetings in the qubit's partner list
+        partners = {
+            q: [gate.partner for gate in timeline if gate.partner is not None]
+            for q, timeline in self.qtl.timelines.items()
+        }
+        meetings = {
+            q: defaultdict(list) for q in partners
+        }  # qubit -> partner -> positions of their meetings in the qubit's partner list
         for q, p in partners.items():
             for i, partner in enumerate(p):
                 meetings[q][partner].append(i)
@@ -103,7 +111,9 @@ class QubitTimelinesAnalyzer(MetricExtractor):
                     between = float("inf")
                 else:  # distinct other partners in between, worse of both sides
                     ib = meetings[b][a]
-                    between = max(len(set(p[meetings[a][b][m - 1] + 1 : k])), len(set(partners[b][ib[m - 1] + 1 : ib[m]])))
+                    between = max(
+                        len(set(p[meetings[a][b][m - 1] + 1 : k])), len(set(partners[b][ib[m - 1] + 1 : ib[m]]))
+                    )
                 switches += between > 0
                 capacity_switches += between >= local_capacity
         interacting = sum(1 for p in partners.values() if p)

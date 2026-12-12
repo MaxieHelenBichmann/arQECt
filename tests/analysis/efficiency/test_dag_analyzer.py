@@ -34,7 +34,11 @@ def test_metrics_are_split_into_runtime_and_compilation():
     result = DependencyDAGAnalyzer(dag, sc()).analyze()
 
     assert set(result) == {"runtime", "compilation"}
-    assert set(result["compilation"]) == {"average_scheduling_slack", "average_weighted_scheduling_slack", "no_slack_fraction"}
+    assert set(result["compilation"]) == {
+        "average_scheduling_slack",
+        "average_weighted_scheduling_slack",
+        "no_slack_fraction",
+    }
 
 
 def test_depths():
@@ -56,8 +60,14 @@ def test_critical_path_duration_uses_superconducting_gate_durations():
 
 
 def test_critical_path_duration_uses_trapped_ion_and_neutral_atom_gate_durations():
-    assert analyze(CIRCUIT, TrappedIonsModel(2, 1, NATIVE_GATES, gate_durations=DURATIONS))["critical_path_duration"] == 5.0
-    assert analyze(CIRCUIT, NeutralAtomsModel(1, 1, NATIVE_GATES, gate_durations=DURATIONS))["critical_path_duration"] == 5.0
+    assert (
+        analyze(CIRCUIT, TrappedIonsModel(2, 1, NATIVE_GATES, gate_durations=DURATIONS))["critical_path_duration"]
+        == 5.0
+    )
+    assert (
+        analyze(CIRCUIT, NeutralAtomsModel(1, 1, NATIVE_GATES, gate_durations=DURATIONS))["critical_path_duration"]
+        == 5.0
+    )
 
 
 def test_critical_path_duration_is_zero_without_gate_durations():
@@ -88,7 +98,9 @@ def test_parallelism_saturation_and_capacity_constrained_depth_bound():
     assert na_result["parallelism_saturation"] == 3
 
     # 12 2q gates (6 per layer) exceed the depth 2 bound: 12 gates / 2 zones = 6 layers
-    ti_result = analyze("CX 0 1 2 3 4 5 6 7 8 9 10 11\nCX 0 1 2 3 4 5 6 7 8 9 10 11", TrappedIonsModel(2, 2, NATIVE_GATES))
+    ti_result = analyze(
+        "CX 0 1 2 3 4 5 6 7 8 9 10 11\nCX 0 1 2 3 4 5 6 7 8 9 10 11", TrappedIonsModel(2, 2, NATIVE_GATES)
+    )
     assert ti_result["critical_path_depth"] == 2
     assert ti_result["capacity_constrained_depth_bound"] == 6
 
@@ -116,16 +128,31 @@ def test_window_congestion_trapped_ions():
     assert result["max_scheduling_window_congestion"] == 0.5
 
     # zone capacity does not matter, only the number of zones
-    assert analyze("CX 0 1 2 3\nCX 0 1 2 3", TrappedIonsModel(4, 1, NATIVE_GATES))["min_scheduling_window_congestion"] == 1.0
-    assert analyze("CX 0 1 2 3\nCX 0 1 2 3", TrappedIonsModel(2, 2, NATIVE_GATES))["min_scheduling_window_congestion"] == 0.0
+    assert (
+        analyze("CX 0 1 2 3\nCX 0 1 2 3", TrappedIonsModel(4, 1, NATIVE_GATES))["min_scheduling_window_congestion"]
+        == 1.0
+    )
+    assert (
+        analyze("CX 0 1 2 3\nCX 0 1 2 3", TrappedIonsModel(2, 2, NATIVE_GATES))["min_scheduling_window_congestion"]
+        == 0.0
+    )
 
 
 def test_window_congestion_neutral_atoms_counts_only_2q_gates_and_readouts():
     # 2 rigid layers each (depth >= 2, see test_depth_one_circuit_qubit_reuse)
-    assert analyze("CX 0 1 2 3\nCX 0 1 2 3", NeutralAtomsModel(1, 1, NATIVE_GATES))["min_scheduling_window_congestion"] == 1.0
-    assert analyze("CX 0 1 2 3\nCX 0 1 2 3", NeutralAtomsModel(2, 1, NATIVE_GATES))["min_scheduling_window_congestion"] == 0.0
+    assert (
+        analyze("CX 0 1 2 3\nCX 0 1 2 3", NeutralAtomsModel(1, 1, NATIVE_GATES))["min_scheduling_window_congestion"]
+        == 1.0
+    )
+    assert (
+        analyze("CX 0 1 2 3\nCX 0 1 2 3", NeutralAtomsModel(2, 1, NATIVE_GATES))["min_scheduling_window_congestion"]
+        == 0.0
+    )
     assert analyze("M 0 1\nM 0 1", NeutralAtomsModel(1, 1, NATIVE_GATES))["max_scheduling_window_congestion"] == 1.0
-    assert analyze("H 0 1 2 3\nH 0 1 2 3", NeutralAtomsModel(1, 1, NATIVE_GATES))["max_scheduling_window_congestion"] == 0.0
+    assert (
+        analyze("H 0 1 2 3\nH 0 1 2 3", NeutralAtomsModel(1, 1, NATIVE_GATES))["max_scheduling_window_congestion"]
+        == 0.0
+    )
 
 
 def test_qubit_reuse():
@@ -160,7 +187,9 @@ def test_depth_one_circuit_has_no_qubit_reuse():
     assert result["average_alap_qubit_reuse"] == 0.0
 
 
-@pytest.mark.parametrize("hardware", [sc(), TrappedIonsModel(2, 2, NATIVE_GATES), NeutralAtomsModel(2, 2, NATIVE_GATES)])
+@pytest.mark.parametrize(
+    "hardware", [sc(), TrappedIonsModel(2, 2, NATIVE_GATES), NeutralAtomsModel(2, 2, NATIVE_GATES)]
+)
 def test_steane_metrics_are_within_their_ranges(hardware):
     result = analyze(STEANE, hardware)
     depth = result["critical_path_depth"]
@@ -169,8 +198,14 @@ def test_steane_metrics_are_within_their_ranges(hardware):
     assert 0 <= result["average_scheduling_slack"] <= depth - 1
     assert 0 <= result["average_weighted_scheduling_slack"] <= 2 * (depth - 1)
     assert result["capacity_constrained_depth_bound"] >= depth
-    for key in ["no_slack_fraction", "min_scheduling_window_congestion", "max_scheduling_window_congestion",
-                "average_asap_qubit_reuse", "average_alap_qubit_reuse", "average_asap_qubit_interaction"]:
+    for key in [
+        "no_slack_fraction",
+        "min_scheduling_window_congestion",
+        "max_scheduling_window_congestion",
+        "average_asap_qubit_reuse",
+        "average_alap_qubit_reuse",
+        "average_asap_qubit_interaction",
+    ]:
         assert 0 <= result[key] <= 1
     # every gate that must execute in a window may also execute in one of its layers
     assert result["min_scheduling_window_congestion"] == 0 or result["max_scheduling_window_congestion"] > 0

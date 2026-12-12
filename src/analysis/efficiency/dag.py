@@ -15,14 +15,19 @@ from src.models.hardware import HardwareModel, TrappedIonsModel, NeutralAtomsMod
 if TYPE_CHECKING:
     from src.structure.dependency_dag import DependencyDAG
 
+
 class DependencyDAGAnalyzer(MetricExtractor):
     def __init__(self, dag: DependencyDAG, hardware: HardwareModel):
         self.dag = dag
         self.hw = hardware
 
-    def analyze(self) -> dict[str, object]: # assume valid hardware parameters (especially capacities/durations >0), dag completed with .finalize()
-        runtime_result : dict[str, object] = {}
-        compilation_result : dict[str, object] = {}
+    def analyze(
+        self,
+    ) -> dict[
+        str, object
+    ]:  # assume valid hardware parameters (especially capacities/durations >0), dag completed with .finalize()
+        runtime_result: dict[str, object] = {}
+        compilation_result: dict[str, object] = {}
 
         # parallelizability
         runtime_result["critical_path_depth"] = self.dag.depth
@@ -51,13 +56,13 @@ class DependencyDAGAnalyzer(MetricExtractor):
         Range [0, critical_path_depth]. Lower is better (theoretically more parallelism possible).
         """
         depth_2q: dict[int, int] = {}
-        for i in sorted(self.dag.dag):           
+        for i in sorted(self.dag.dag):
             g = self.dag.dag[i]
             d = max((depth_2q[p] for p in g.predecessors), default=0)
             depth_2q[i] = d + (len(g.qubits) == 2)
         return max(depth_2q.values(), default=0)
-    
-    def _critical_path_duration(self) -> float: # in unit of given durations
+
+    def _critical_path_duration(self) -> float:  # in unit of given durations
         """Longest dependency chain weighted by the hardware's gate durations.
 
         Range [0, inf), in the same time unit as the gate durations; 0 for an empty circuit.
@@ -80,14 +85,22 @@ class DependencyDAGAnalyzer(MetricExtractor):
 
         Range [0, depth - 1]. 0 = fully rigid, higher = more freedom for the scheduler.
         """
-        return sum([g.schedule_interval[1] - g.schedule_interval[0] for g in self.dag.dag.values()]) * 1.0 / len(self.dag.dag)
+        return (
+            sum([g.schedule_interval[1] - g.schedule_interval[0] for g in self.dag.dag.values()])
+            * 1.0
+            / len(self.dag.dag)
+        )
 
     def _average_weighted_scheduling_slack(self) -> float:
         """Like the average slack, but each gate's slack is weighted by its number of qubits, so flexible 2q gates count double.
 
         Range [0, 2 * (depth - 1)]. Higher = more freedom, especially for 2q gates.
         """
-        return sum([(g.schedule_interval[1] - g.schedule_interval[0]) * len(g.qubits) for g in self.dag.dag.values()]) * 1.0 / len(self.dag.dag)
+        return (
+            sum([(g.schedule_interval[1] - g.schedule_interval[0]) * len(g.qubits) for g in self.dag.dag.values()])
+            * 1.0
+            / len(self.dag.dag)
+        )
 
     def _no_slack_fraction(self) -> float:
         """Fraction of gates with zero scheduling slack (ALAP = ASAP), using unit-duration layers.
@@ -96,7 +109,7 @@ class DependencyDAGAnalyzer(MetricExtractor):
         Lower = more freedom to accommodate hardware constraints without increasing depth.
         """
         return sum(g.schedule_interval[0] == g.schedule_interval[1] for g in self.dag.dag.values()) / len(self.dag.dag)
-    
+
     def _parallelism_saturation(self) -> float:
         """Minimum number of layers needed if only zone capacity mattered (ignoring dependencies).
 
@@ -107,20 +120,20 @@ class DependencyDAGAnalyzer(MetricExtractor):
             parallel_capacity = self.hw.nr_interaction_sites
 
             return math.ceil(nr_gates * 1.0 / parallel_capacity)
-        
+
         elif isinstance(self.hw, NeutralAtomsModel):
-            nr_2q_gates = sum([1 for g in  self.dag.dag.values() if len(g.qubits) == 2])
-            nr_rd_gates = sum([1 for g in  self.dag.dag.values() if g.readout])
+            nr_2q_gates = sum([1 for g in self.dag.dag.values() if len(g.qubits) == 2])
+            nr_rd_gates = sum([1 for g in self.dag.dag.values() if g.readout])
 
             ent_pressure = math.ceil(nr_2q_gates * 1.0 / self.hw.entanglement_zone_capacity)
             rd_pressure = math.ceil(nr_rd_gates * 1.0 / self.hw.readout_zone_capacity)
 
             return max(ent_pressure, rd_pressure)
-        
+
         else:
             return 0
 
-    def _capacity_constrained_depth_bound(self) -> float: # parallelism pressure
+    def _capacity_constrained_depth_bound(self) -> float:  # parallelism pressure
         """Lower bound on the executable depth: max(critical path depth, layers needed due to zone capacity).
 
         Range [depth, inf). Optimum = depth (hardware parallelism is not the bottleneck); larger = capacity-limited.
@@ -137,23 +150,40 @@ class DependencyDAGAnalyzer(MetricExtractor):
         for s, e in combinations_with_replacement(range(1, self.dag.depth + 1), 2):
             if isinstance(self.hw, TrappedIonsModel):
                 parallel_capacity = self.hw.nr_interaction_sites
-                must_execute_candidates = sum([1 for g in self.dag.dag.values() if g.schedule_interval[0] >= s and g.schedule_interval[1] <= e])
+                must_execute_candidates = sum(
+                    [1 for g in self.dag.dag.values() if g.schedule_interval[0] >= s and g.schedule_interval[1] <= e]
+                )
                 if must_execute_candidates > (e - s + 1) * parallel_capacity:
                     congestion += 1
             elif isinstance(self.hw, NeutralAtomsModel):
                 parallel_capacity_ent = self.hw.entanglement_zone_capacity
-                must_execute_candidates_ent = sum([1 for g in self.dag.dag.values() if g.schedule_interval[0] >= s and g.schedule_interval[1] <= e and len(g.qubits) == 2])
+                must_execute_candidates_ent = sum(
+                    [
+                        1
+                        for g in self.dag.dag.values()
+                        if g.schedule_interval[0] >= s and g.schedule_interval[1] <= e and len(g.qubits) == 2
+                    ]
+                )
 
                 parallel_capacity_rd = self.hw.readout_zone_capacity
-                must_execute_candidates_rd = sum([1 for g in self.dag.dag.values() if g.schedule_interval[0] >= s and g.schedule_interval[1] <= e and g.readout])
+                must_execute_candidates_rd = sum(
+                    [
+                        1
+                        for g in self.dag.dag.values()
+                        if g.schedule_interval[0] >= s and g.schedule_interval[1] <= e and g.readout
+                    ]
+                )
 
-                if must_execute_candidates_ent > (e - s + 1) * parallel_capacity_ent or must_execute_candidates_rd > (e - s + 1) * parallel_capacity_rd:
+                if (
+                    must_execute_candidates_ent > (e - s + 1) * parallel_capacity_ent
+                    or must_execute_candidates_rd > (e - s + 1) * parallel_capacity_rd
+                ):
                     congestion += 1
             else:
                 return 0.0
             n += 1
 
-        return congestion  * 1.0 / n
+        return congestion * 1.0 / n
 
     def _max_scheduling_window_congestion(self) -> float:
         """Fraction of layers whose may-execute gates (scheduling interval contains the layer) exceed the capacity.
@@ -164,17 +194,34 @@ class DependencyDAGAnalyzer(MetricExtractor):
         for i in range(1, self.dag.depth + 1):
             if isinstance(self.hw, TrappedIonsModel):
                 parallel_capacity = self.hw.nr_interaction_sites
-                may_execute_candidates = sum([1 for g in self.dag.dag.values() if g.schedule_interval[0] <= i and g.schedule_interval[1] >= i])
+                may_execute_candidates = sum(
+                    [1 for g in self.dag.dag.values() if g.schedule_interval[0] <= i and g.schedule_interval[1] >= i]
+                )
                 if may_execute_candidates > parallel_capacity:
                     congestion += 1
             elif isinstance(self.hw, NeutralAtomsModel):
                 parallel_capacity_ent = self.hw.entanglement_zone_capacity
-                may_execute_candidates_ent = sum([1 for g in self.dag.dag.values() if g.schedule_interval[0] <= i and g.schedule_interval[1] >= i and len(g.qubits) == 2])
+                may_execute_candidates_ent = sum(
+                    [
+                        1
+                        for g in self.dag.dag.values()
+                        if g.schedule_interval[0] <= i and g.schedule_interval[1] >= i and len(g.qubits) == 2
+                    ]
+                )
 
                 parallel_capacity_rd = self.hw.readout_zone_capacity
-                may_execute_candidates_rd = sum([1 for g in self.dag.dag.values() if g.schedule_interval[0] <= i and g.schedule_interval[1] >= i and g.readout])
+                may_execute_candidates_rd = sum(
+                    [
+                        1
+                        for g in self.dag.dag.values()
+                        if g.schedule_interval[0] <= i and g.schedule_interval[1] >= i and g.readout
+                    ]
+                )
 
-                if may_execute_candidates_ent > parallel_capacity_ent or may_execute_candidates_rd > parallel_capacity_rd:
+                if (
+                    may_execute_candidates_ent > parallel_capacity_ent
+                    or may_execute_candidates_rd > parallel_capacity_rd
+                ):
                     congestion += 1
             else:
                 return 0.0
@@ -193,7 +240,7 @@ class DependencyDAGAnalyzer(MetricExtractor):
         reuse = []
         for i in range(1, self.dag.depth):
             qubits_i = {q for g in gate_asap_layer[i] for q in self.dag.dag[g].qubits}
-            qubits_next = {q for g in gate_asap_layer[i+1] for q in self.dag.dag[g].qubits}
+            qubits_next = {q for g in gate_asap_layer[i + 1] for q in self.dag.dag[g].qubits}
             reuse.append(len(qubits_i & qubits_next) * 1.0 / len(qubits_i))
 
         return sum(reuse) / len(reuse) if reuse else 0.0
@@ -207,7 +254,7 @@ class DependencyDAGAnalyzer(MetricExtractor):
         reuse = []
         for i in range(1, self.dag.depth):
             qubits_i = {q for g in gate_alap_layer[i] for q in self.dag.dag[g].qubits}
-            qubits_next = {q for g in gate_alap_layer[i+1] for q in self.dag.dag[g].qubits}
+            qubits_next = {q for g in gate_alap_layer[i + 1] for q in self.dag.dag[g].qubits}
             reuse.append(len(qubits_i & qubits_next) * 1.0 / len(qubits_i))
 
         return sum(reuse) / len(reuse) if reuse else 0.0
@@ -225,7 +272,12 @@ class DependencyDAGAnalyzer(MetricExtractor):
 
         interaction = []
         for s in range(1, max(self.dag.depth - window + 1, 1) + 1):
-            pairs = {frozenset(self.dag.dag[g].qubits) for i in range(s, s + window) for g in gate_asap_layer[i] if len(self.dag.dag[g].qubits) == 2}
+            pairs = {
+                frozenset(self.dag.dag[g].qubits)
+                for i in range(s, s + window)
+                for g in gate_asap_layer[i]
+                if len(self.dag.dag[g].qubits) == 2
+            }
             active = {q for p in pairs for q in p}
             if len(active) >= 3:
                 interaction.append(len(pairs) * 1.0 / math.comb(len(active), 2))

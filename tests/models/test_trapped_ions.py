@@ -200,7 +200,9 @@ def test_reset_noise_is_applied_after_the_reset():
 def test_measurement_noise_is_the_flip_probability_of_the_measurement_in_its_basis():
     model = run("M 0\nMX 0\nMR 0", capacity=2, nr_zones=1, measurement=("Measurement", (0.03,)))
 
-    assert model.noisy_circuit == stim.Circuit("DEPOLARIZE1[hw](0.01) 0\nM[meas](0.03) 0\nMX[meas](0.03) 0\nMR[meas](0.03) 0")
+    assert model.noisy_circuit == stim.Circuit(
+        "DEPOLARIZE1[hw](0.01) 0\nM[meas](0.03) 0\nMX[meas](0.03) 0\nMR[meas](0.03) 0"
+    )
 
 
 def test_measurement_noise_flips_the_measurement_result():
@@ -224,7 +226,9 @@ def test_two_qubit_gate_noise_is_applied_to_both_qubits_after_the_gate():
 def test_no_gate_noise_adds_no_identity_instructions():
     model = run("R 0\nH 0\nCX 0 1\nM 0", capacity=2, nr_zones=1)
 
-    assert model.noisy_circuit == stim.Circuit("DEPOLARIZE1[hw](0.01) 0\nR 0\nH 0\nDEPOLARIZE1[hw](0.01) 1\nCX 0 1\nM 0")
+    assert model.noisy_circuit == stim.Circuit(
+        "DEPOLARIZE1[hw](0.01) 0\nR 0\nH 0\nDEPOLARIZE1[hw](0.01) 1\nCX 0 1\nM 0"
+    )
 
 
 def test_no_hardware_event_noise_adds_no_identity_instructions():

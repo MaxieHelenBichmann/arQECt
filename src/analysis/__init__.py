@@ -2,6 +2,6 @@
 
 from typing import Protocol
 
+
 class MetricExtractor(Protocol):
-    def analyze(self) -> dict[str, object]:
-        ...
+    def analyze(self) -> dict[str, object]: ...

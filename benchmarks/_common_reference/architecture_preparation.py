@@ -9,7 +9,7 @@ from qiskit.transpiler import CouplingMap
 from bloqade.lanes.arch import ArchSpec as BloqadeArchitecture
 from bloqade.lanes.bytecode import ArchSpec as BloqadeBytecodeArchitecture
 
-from src.models.hardware import ( TrappedIonsModel, NeutralAtomsModel, SuperconductingQubitsModel)
+from src.models.hardware import TrappedIonsModel, NeutralAtomsModel, SuperconductingQubitsModel
 from mqt.ionshuttler.linear import Architecture as TIArchitecture
 from mqt.qmap.na.zoned import ZonedNeutralAtomArchitecture
 from mqt.qmap.sc import Architecture as SCArchitecture
@@ -26,6 +26,7 @@ TI_NATIVE_GATES: set[str] = {"SQRT_XX", "SQRT_X", "SQRT_Y", "M", "R"}
 NA_NATIVE_GATES: set[str] = {"CZ", "H", "S", "M", "R"}
 SC_NATIVE_GATES: set[str] = {"CX", "H", "S", "M", "R"}
 
+
 def prepare_ti_hardware(parameters: dict, num_qubits: int) -> tuple[TrappedIonsModel, dict[str, TIArchitecture | dict]]:
     """Construct a trapped ion architecture as the abstract model and the concrete hardware per compiler (MQT IonShuttler).
 
@@ -41,8 +42,13 @@ def prepare_ti_hardware(parameters: dict, num_qubits: int) -> tuple[TrappedIonsM
         # [storage][zone][storage]...[zone][storage] on one chain, one ion per site
         capacity = parameters["zone_capacity"]
         storage_size = -(-num_qubits // (nr_zones + 1)) + parameters.get("storage_slack", 1)
-        zones = {f"iz{z}": list(range(storage_size + z * (capacity + storage_size), (z + 1) * (capacity + storage_size))) for z in range(nr_zones)}
-        concrete_hardware: TIArchitecture | dict = TIArchitecture(num_sites=storage_size + nr_zones * (capacity + storage_size), processing_zones=zones)
+        zones = {
+            f"iz{z}": list(range(storage_size + z * (capacity + storage_size), (z + 1) * (capacity + storage_size)))
+            for z in range(nr_zones)
+        }
+        concrete_hardware: TIArchitecture | dict = TIArchitecture(
+            num_sites=storage_size + nr_zones * (capacity + storage_size), processing_zones=zones
+        )
 
     elif parameters["topology"] in ("ring", "grid"):
         # junction grid [m, n, v, h]: m x n junctions, v / h ions per vertical / horizontal trap segment; a ring is 2 x 2
@@ -50,16 +56,28 @@ def prepare_ti_hardware(parameters: dict, num_qubits: int) -> tuple[TrappedIonsM
         m, n = (2, 2) if parameters["topology"] == "ring" else parameters.get("grid_size", (3, 3))
         nr_segments = m * (n - 1) + n * (m - 1)
         segment_length = parameters.get("segment_length", -(-2 * num_qubits // nr_segments))
-        concrete_hardware = {"arch": [m, n, segment_length, segment_length], "num_pzs": nr_zones, "seed": parameters.get("seed", 0)}
+        concrete_hardware = {
+            "arch": [m, n, segment_length, segment_length],
+            "num_pzs": nr_zones,
+            "seed": parameters.get("seed", 0),
+        }
 
     else:
         raise ValueError(f"Unsupported trapped ion architecture {parameters['topology']!r} (linear, ring, grid).")
 
-    abstract_model = TrappedIonsModel(interaction_zone_capacity=capacity, nr_interaction_sites=nr_zones, native_gates=TI_NATIVE_GATES, gate_durations={"SN": 1, "MS": 1, "EN": 1, "HW": 1},
-                                      noise_model=NoiseModel.from_specs(**parameters.get("noise", {})))
+    abstract_model = TrappedIonsModel(
+        interaction_zone_capacity=capacity,
+        nr_interaction_sites=nr_zones,
+        native_gates=TI_NATIVE_GATES,
+        gate_durations={"SN": 1, "MS": 1, "EN": 1, "HW": 1},
+        noise_model=NoiseModel.from_specs(**parameters.get("noise", {})),
+    )
     return abstract_model, {"IonShuttler": concrete_hardware}
 
-def prepare_na_hardware(parameters: dict, num_qubits: int) -> tuple[NeutralAtomsModel, dict[str, ZonedNeutralAtomArchitecture | dict]]:
+
+def prepare_na_hardware(
+    parameters: dict, num_qubits: int
+) -> tuple[NeutralAtomsModel, dict[str, ZonedNeutralAtomArchitecture | dict]]:
     """Construct a zoned neutral atom architecture as the abstract model and the concrete hardware per compiler: one zoned architecture spec,
     read by MQT QMAP (zoned) and adapted to fixed transport lanes for Bloqade Lanes (only with one entanglement zone).
 
@@ -70,7 +88,9 @@ def prepare_na_hardware(parameters: dict, num_qubits: int) -> tuple[NeutralAtoms
     if nr_ezs not in (1, 2):
         raise ValueError(f"Unsupported number of entanglement zones {nr_ezs} (1, 2).")
     storage_cols = max(4 * ez_cols, math.ceil(math.sqrt(2 * num_qubits)))
-    storage_rows, storage_cols = parameters.get("storage_zone_size", (math.ceil(2 * num_qubits / storage_cols), storage_cols))
+    storage_rows, storage_cols = parameters.get(
+        "storage_zone_size", (math.ceil(2 * num_qubits / storage_cols), storage_cols)
+    )
 
     # layout (y grows downwards, all coordinates positive): [EZ 1]  [storage]  [EZ 0] (compiler does not support readout zones)
     margin, gap = 4, 20
@@ -82,13 +102,48 @@ def prepare_na_hardware(parameters: dict, num_qubits: int) -> tuple[NeutralAtoms
         "operation_duration": {"rydberg_gate": 0.36, "single_qubit_gate": 52, "atom_transfer": 15},  # us
         "operation_fidelity": {"rydberg_gate": 0.995, "single_qubit_gate": 0.9997, "atom_transfer": 0.999},
         "qubit_spec": {"T": 1.5e6},
-        "storage_zones": [{"zone_id": 0, "offset": [margin, storage_y], "dimension": [3 * storage_cols, 3 * storage_rows],
-                           "slms": [{"id": 0, "site_separation": [3, 3], "r": storage_rows, "c": storage_cols, "location": [margin, storage_y]}]}],
-        "entanglement_zones": [{"zone_id": z, "offset": [margin, y], "dimension": [12 * ez_cols, ez_height + 10],
-                                "slms": [{"id": 2 * z + 1, "site_separation": [12, 10], "r": ez_rows, "c": ez_cols, "location": [margin, y]},
-                                         {"id": 2 * z + 2, "site_separation": [12, 10], "r": ez_rows, "c": ez_cols, "location": [margin + 2, y]}]}
-                               for z, y in enumerate(ez_ys)],
-        "aods": [{"id": 0, "site_separation": 2, "r": parameters.get("aod_size", (100, 100))[0], "c": parameters.get("aod_size", (100, 100))[1]}],
+        "storage_zones": [
+            {
+                "zone_id": 0,
+                "offset": [margin, storage_y],
+                "dimension": [3 * storage_cols, 3 * storage_rows],
+                "slms": [
+                    {
+                        "id": 0,
+                        "site_separation": [3, 3],
+                        "r": storage_rows,
+                        "c": storage_cols,
+                        "location": [margin, storage_y],
+                    }
+                ],
+            }
+        ],
+        "entanglement_zones": [
+            {
+                "zone_id": z,
+                "offset": [margin, y],
+                "dimension": [12 * ez_cols, ez_height + 10],
+                "slms": [
+                    {"id": 2 * z + 1, "site_separation": [12, 10], "r": ez_rows, "c": ez_cols, "location": [margin, y]},
+                    {
+                        "id": 2 * z + 2,
+                        "site_separation": [12, 10],
+                        "r": ez_rows,
+                        "c": ez_cols,
+                        "location": [margin + 2, y],
+                    },
+                ],
+            }
+            for z, y in enumerate(ez_ys)
+        ],
+        "aods": [
+            {
+                "id": 0,
+                "site_separation": 2,
+                "r": parameters.get("aod_size", (100, 100))[0],
+                "c": parameters.get("aod_size", (100, 100))[1],
+            }
+        ],
         "rydberg_range": [[[margin - 2, y - 2], [margin + 12 * ez_cols, y + ez_height + 2]] for y in ez_ys],
     }
     concrete_hardware = {"QMAP": ZonedNeutralAtomArchitecture.from_json_string(json.dumps(spec))}
@@ -104,12 +159,22 @@ def prepare_na_hardware(parameters: dict, num_qubits: int) -> tuple[NeutralAtoms
                 rows, cols = slm["r"], slm["c"]
                 grid = [[len(positions) + r * cols + c for c in range(cols)] for r in range(rows)]
                 grids.append(grid)
-                positions.extend((slm["location"][0] + c * slm["site_separation"][0],
-                                  slm["location"][1] + r * slm["site_separation"][1]) for r in range(rows) for c in range(cols))
+                positions.extend(
+                    (
+                        slm["location"][0] + c * slm["site_separation"][0],
+                        slm["location"][1] + r * slm["site_separation"][1],
+                    )
+                    for r in range(rows)
+                    for c in range(cols)
+                )
                 # Each bus translates a rectangular set of traps within an SLM; lanes can carry atoms in parallel.
                 for dr, dc in [(d, 0) for d in range(1, rows)] + [(0, d) for d in range(1, cols)]:
-                    buses.append({"src": [grid[r][c] for r in range(rows - dr) for c in range(cols - dc)],
-                                  "dst": [grid[r + dr][c + dc] for r in range(rows - dr) for c in range(cols - dc)]})
+                    buses.append(
+                        {
+                            "src": [grid[r][c] for r in range(rows - dr) for c in range(cols - dc)],
+                            "dst": [grid[r + dr][c + dc] for r in range(rows - dr) for c in range(cols - dc)],
+                        }
+                    )
             if len(grids) == 2:
                 pairs.extend([a, b] for row_a, row_b in zip(*grids) for a, b in zip(row_a, row_b))
             else:
@@ -123,27 +188,51 @@ def prepare_na_hardware(parameters: dict, num_qubits: int) -> tuple[NeutralAtoms
                 line.sort()
                 buses.extend({"src": [a[1]], "dst": [b[1]]} for a, b in zip(line, line[1:]))
         xs, ys = sorted({x for x, _ in positions}), sorted({y for _, y in positions})
-        lanes_spec = {"version": "2.0", "words": [{"sites": [[xs.index(x), ys.index(y)]]} for x, y in positions],
-                      "zones": [{"name": "zoned", "grid": {"x_start": xs[0], "y_start": ys[0],
-                                 "x_spacing": [b - a for a, b in zip(xs, xs[1:])], "y_spacing": [b - a for a, b in zip(ys, ys[1:])]},
-                                 "site_buses": [], "word_buses": buses, "words_with_site_buses": [], "sites_with_word_buses": [0],
-                                 "entangling_pairs": pairs}],
-                      "zone_buses": [], "modes": [{"name": "all", "zones": [0], "bitstring_order": []}]}
+        lanes_spec = {
+            "version": "2.0",
+            "words": [{"sites": [[xs.index(x), ys.index(y)]]} for x, y in positions],
+            "zones": [
+                {
+                    "name": "zoned",
+                    "grid": {
+                        "x_start": xs[0],
+                        "y_start": ys[0],
+                        "x_spacing": [b - a for a, b in zip(xs, xs[1:])],
+                        "y_spacing": [b - a for a, b in zip(ys, ys[1:])],
+                    },
+                    "site_buses": [],
+                    "word_buses": buses,
+                    "words_with_site_buses": [],
+                    "sites_with_word_buses": [0],
+                    "entangling_pairs": pairs,
+                }
+            ],
+            "zone_buses": [],
+            "modes": [{"name": "all", "zones": [0], "bitstring_order": []}],
+        }
         concrete_hardware["Bloqade"] = {
-            "architecture": BloqadeArchitecture(BloqadeBytecodeArchitecture.from_json_validated(json.dumps(lanes_spec))),
+            "architecture": BloqadeArchitecture(
+                BloqadeBytecodeArchitecture.from_json_validated(json.dumps(lanes_spec))
+            ),
             "positions": positions,  # word -> trap coordinates (um)
             "sites": {word: min(pair) for pair in pairs for word in pair},  # entanglement zone word -> CZ site
             "storage_sites": storage_sites,
         }
 
     readout_rows, readout_cols = parameters["readout_zone_size"]
-    abstract_model = NeutralAtomsModel(entanglement_zone_capacity=nr_ezs * ez_rows * ez_cols, readout_zone_capacity=readout_rows * readout_cols,
-                                       native_gates=NA_NATIVE_GATES, gate_durations={"SN": 1, "MS": 1, "EN": 1, "HW": 1}, noise_model=NoiseModel.from_specs(**parameters.get("noise", {})))
+    abstract_model = NeutralAtomsModel(
+        entanglement_zone_capacity=nr_ezs * ez_rows * ez_cols,
+        readout_zone_capacity=readout_rows * readout_cols,
+        native_gates=NA_NATIVE_GATES,
+        gate_durations={"SN": 1, "MS": 1, "EN": 1, "HW": 1},
+        noise_model=NoiseModel.from_specs(**parameters.get("noise", {})),
+    )
     return abstract_model, concrete_hardware
 
 
-
-def prepare_sc_hardware(parameters: dict, num_qubits: int) -> tuple[SuperconductingQubitsModel, dict[str, SCArchitecture | CouplingMap]]:
+def prepare_sc_hardware(
+    parameters: dict, num_qubits: int
+) -> tuple[SuperconductingQubitsModel, dict[str, SCArchitecture | CouplingMap]]:
     """Construct a superconducting qubit architecture as the abstract model and the concrete hardware per compiler (MQT QMAP, Qiskit SABRE).
 
     parameters: `topology` ("square" | "hex" | "heavy_hex" | "octagonal")
@@ -153,7 +242,7 @@ def prepare_sc_hardware(parameters: dict, num_qubits: int) -> tuple[Superconduct
     if parameters["topology"] == "square":
         lattice = nx.grid_2d_graph(side, side)
         nx.set_node_attributes(lattice, {node: node for node in lattice}, "pos")
-    elif parameters["topology"] == "hex": 
+    elif parameters["topology"] == "hex":
         lattice = nx.hexagonal_lattice_graph(side, side)
     elif parameters["topology"] == "heavy_hex":
         hexagons = nx.hexagonal_lattice_graph(side, side)
@@ -176,7 +265,9 @@ def prepare_sc_hardware(parameters: dict, num_qubits: int) -> tuple[Superconduct
                 if row > 0:
                     lattice.add_edges_from([((row - 1, col, 1), (row, col, 6)), ((row - 1, col, 2), (row, col, 5))])
     else:
-        raise ValueError(f"Unsupported superconducting architecture {parameters['topology']!r} (square, hex, heavy_hex, octagonal).")
+        raise ValueError(
+            f"Unsupported superconducting architecture {parameters['topology']!r} (square, hex, heavy_hex, octagonal)."
+        )
 
     # build finite chip layout based on num_qubits and infinite lattice
     pos = nx.get_node_attributes(lattice, "pos")
@@ -187,23 +278,38 @@ def prepare_sc_hardware(parameters: dict, num_qubits: int) -> tuple[Superconduct
         while len(patch) < num_qubits:
             frontier = {n for node in patch for n in lattice[node]} - set(patch)
             patch_centroid = [sum(pos[node][k] for node in patch) / len(patch) for k in (0, 1)]
-            patch.append(min(frontier, key=lambda node: (-sum(n in patch for n in lattice[node]),
-                                                         round(math.dist(pos[node], patch_centroid), 6), str(node))))
+            patch.append(
+                min(
+                    frontier,
+                    key=lambda node: (
+                        -sum(n in patch for n in lattice[node]),
+                        round(math.dist(pos[node], patch_centroid), 6),
+                        str(node),
+                    ),
+                )
+            )
         graph = nx.relabel_nodes(lattice.subgraph(patch), {node: i for i, node in enumerate(patch)})  # connected
         key = (-graph.number_of_edges(), nx.average_shortest_path_length(graph) if num_qubits > 1 else 0.0)
         if best_key is None or key < best_key:
             chip, best_key = graph, key
 
     coupling = {edge for u, v in chip.edges for edge in [(u, v), (v, u)]}  # bidirectional
-    concrete_hardware = {"QMAP": SCArchitecture(num_qubits, coupling), "SABRE": CouplingMap(sorted(list(edge) for edge in coupling))}
-    abstract_model = SuperconductingQubitsModel(number_of_qubits=num_qubits, topology=dict(Counter(d for _, d in chip.degree)),
-                                                gate_durations={"SN": 1, "MS": 1, "EN": 1, "HW": 1}, native_gates=SC_NATIVE_GATES,
-                                                noise_model=NoiseModel.from_specs(**parameters.get("noise", {})))
+    concrete_hardware = {
+        "QMAP": SCArchitecture(num_qubits, coupling),
+        "SABRE": CouplingMap(sorted(list(edge) for edge in coupling)),
+    }
+    abstract_model = SuperconductingQubitsModel(
+        number_of_qubits=num_qubits,
+        topology=dict(Counter(d for _, d in chip.degree)),
+        gate_durations={"SN": 1, "MS": 1, "EN": 1, "HW": 1},
+        native_gates=SC_NATIVE_GATES,
+        noise_model=NoiseModel.from_specs(**parameters.get("noise", {})),
+    )
     return abstract_model, concrete_hardware
 
 
-_PREPARE_HARDWARE : dict[PlatformTag, Callable[[dict, int], tuple[HardwareModel, dict[str, HardwareArchitecture]]]] = {
+_PREPARE_HARDWARE: dict[PlatformTag, Callable[[dict, int], tuple[HardwareModel, dict[str, HardwareArchitecture]]]] = {
     "TI": prepare_ti_hardware,
     "NA": prepare_na_hardware,
-    "SC": prepare_sc_hardware
+    "SC": prepare_sc_hardware,
 }

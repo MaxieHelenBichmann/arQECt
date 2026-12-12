@@ -1,4 +1,3 @@
-
 from src.circuits.circuit import GadgetType, QECCircuit
 from collections.abc import Callable
 import stim
@@ -12,6 +11,7 @@ def _load_code(file: Path) -> tuple[list[stim.PauliString], list[tuple[stim.Paul
     distance = int(open(code_dir / "distance.txt").read())
     k = len(logicals) // 2
     return stabilizers, list(zip(logicals[:k], logicals[k:])), distance
+
 
 def prepare_sp_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
     stabilizers, logical_op, distance = _load_code(file)
@@ -29,15 +29,22 @@ def prepare_sp_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
         verification=verification,
         logical_qubits=None,
         syndrome_measurements=None,
-        code_distance=distance
+        code_distance=distance,
     )
+
 
 def prepare_en_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
     stabilizers, _, distance = _load_code(file)
 
     tableau = stim.Tableau.from_circuit(circuit, ignore_reset=True)
-    log_qubits = [q for q in range(len(tableau)) if all(tableau.x_output(q).commutes(s) and tableau.z_output(q).commutes(s) for s in stabilizers)]
-    logical_op = [(tableau.x_output(q), tableau.z_output(q)) for q in log_qubits] # exact logical operators relevant and not necessarily consistent with the proposed basis
+    log_qubits = [
+        q
+        for q in range(len(tableau))
+        if all(tableau.x_output(q).commutes(s) and tableau.z_output(q).commutes(s) for s in stabilizers)
+    ]
+    logical_op = [
+        (tableau.x_output(q), tableau.z_output(q)) for q in log_qubits
+    ]  # exact logical operators relevant and not necessarily consistent with the proposed basis
 
     return QECCircuit(
         circuit=circuit,
@@ -48,16 +55,24 @@ def prepare_en_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
         verification=None,
         logical_qubits=log_qubits,
         syndrome_measurements=None,
-        code_distance=distance
+        code_distance=distance,
     )
+
 
 def prepare_se_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
     _, logical_op, distance = _load_code(file)
 
     n = len(logical_op[0][0])
     inverse = stim.Tableau.from_circuit(circuit, ignore_reset=True, ignore_measurement=True).inverse()
-    measured = [inverse.x_output(t.value) if gate.name == "MX" else inverse.z_output(t.value) for gate in circuit if stim.gate_data(gate.name).produces_measurements for t in gate.targets_copy()]
-    stabilizers = [p.sign * p[:n] for p in measured] # exact stabilizer basis and their order relevant and not necessarily consistent with the proposed basis
+    measured = [
+        inverse.x_output(t.value) if gate.name == "MX" else inverse.z_output(t.value)
+        for gate in circuit
+        if stim.gate_data(gate.name).produces_measurements
+        for t in gate.targets_copy()
+    ]
+    stabilizers = [
+        p.sign * p[:n] for p in measured
+    ]  # exact stabilizer basis and their order relevant and not necessarily consistent with the proposed basis
     syndrome_meas = list(range(len(measured)))
 
     return QECCircuit(
@@ -69,15 +84,15 @@ def prepare_se_circ(file: Path, circuit: stim.Circuit) -> QECCircuit:
         verification=None,
         logical_qubits=None,
         syndrome_measurements=syndrome_meas,
-        code_distance=distance
+        code_distance=distance,
     )
 
 
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_PREPARE_CIRCUIT : dict[GadgetType, Callable[[Path, stim.Circuit], QECCircuit]] = {
+_PREPARE_CIRCUIT: dict[GadgetType, Callable[[Path, stim.Circuit], QECCircuit]] = {
     "StatePrep": prepare_sp_circ,
     "Encoding": prepare_en_circ,
-    "Syndrome": prepare_se_circ
+    "Syndrome": prepare_se_circ,
 }

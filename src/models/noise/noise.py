@@ -22,7 +22,16 @@ import numpy as np
 from typing import Literal
 
 ErrorType = Literal[
-    "BitFlip", "BitPhaseFlip", "PhaseFlip", "None", "Depolarize", "Pauli", "AmplitudeDamping", "Leakage", "Loss", "Measurement"
+    "BitFlip",
+    "BitPhaseFlip",
+    "PhaseFlip",
+    "None",
+    "Depolarize",
+    "Pauli",
+    "AmplitudeDamping",
+    "Leakage",
+    "Loss",
+    "Measurement",
 ]
 IdleErrorType = Literal["ThermalRelaxation"]
 
@@ -73,21 +82,19 @@ def make_pauli_error_channel(input: tuple[float, ...], qubit: int) -> ErrorChann
 
 def make_amplitude_damping_channel(input: tuple[float, ...], _: int) -> ErrorChannel:
     gamma = input[0]
-    return ErrorChannel(
-        "PAULI_CHANNEL_1", [gamma / 4.0, gamma / 4.0, (1 - math.sqrt(1 - gamma))**2 / 4.0]
-    )
+    return ErrorChannel("PAULI_CHANNEL_1", [gamma / 4.0, gamma / 4.0, (1 - math.sqrt(1 - gamma)) ** 2 / 4.0])
 
 
 def make_loss_channel(input: tuple[float, ...], _: int) -> ErrorChannel:
     """input[0] is the probability p of an atom/ion loss occurring"""
     p = input[0]
-    return ErrorChannel("DEPOLARIZE1", [0.75*p])
+    return ErrorChannel("DEPOLARIZE1", [0.75 * p])
 
 
 def make_leakage_channel(input: tuple[float, ...], _: int) -> ErrorChannel:
     """input[0] is the probability p of leakage occurring"""
     p = input[0]
-    return ErrorChannel("DEPOLARIZE1", [0.75*p])
+    return ErrorChannel("DEPOLARIZE1", [0.75 * p])
 
 
 def make_classical_error_channel(input: tuple[float, ...], _: int) -> ErrorChannel:
@@ -104,6 +111,7 @@ def make_thermal_relaxation_idle_channel(input: tuple[float, ...]) -> Callable[[
         return ErrorChannel("PAULI_CHANNEL_1", [p_relax / 4.0, p_relax / 4.0, p_dephase / 2.0 - p_relax / 4.0])
 
     return idle_error_channel
+
 
 def make_identity_idle_channel(_: tuple[float, ...]) -> Callable[[float], ErrorChannel]:
     return lambda t: ErrorChannel("I", [])
@@ -156,7 +164,7 @@ class NoiseModel:
             measurement_noise=PauliMapping[measurement[0]](measurement[1], 1),
             reset_noise=PauliMapping[reset[0]](reset[1], 1),
             idle_noise=IdleMapping[idle[0]](idle[1]),
-            hardware_event_noise=PauliMapping[hardware_event[0]](hardware_event[1], 1)
+            hardware_event_noise=PauliMapping[hardware_event[0]](hardware_event[1], 1),
         )
 
     @classmethod
@@ -164,7 +172,9 @@ class NoiseModel:
         """Build an empty noise model, meaning each error channel is the identity channel."""
         return cls.from_specs()
 
-    def get_aggregated_probabilities(self, idle_noise_duration: float | None = None) -> tuple[float, float]: # (p_x, p_z)
+    def get_aggregated_probabilities(
+        self, idle_noise_duration: float | None = None
+    ) -> tuple[float, float]:  # (p_x, p_z)
         def _channel_prob(channel: ErrorChannel) -> tuple[float, float]:
             if channel.gate_name in (None, "I"):
                 return 0.0, 0.0
@@ -180,18 +190,28 @@ class NoiseModel:
             if channel.gate_name == "DEPOLARIZE2":
                 return 8 * channel.gate_arguments[0] / 15, 8 * channel.gate_arguments[0] / 15
             if channel.gate_name == "PAULI_CHANNEL_1":
-                return channel.gate_arguments[0] + channel.gate_arguments[1], channel.gate_arguments[1] + channel.gate_arguments[2]
+                return channel.gate_arguments[0] + channel.gate_arguments[1], channel.gate_arguments[
+                    1
+                ] + channel.gate_arguments[2]
 
             if channel.gate_name == "PAULI_CHANNEL_2":
-                labels = [ a + b for a in "IXYZ" for b in "IXYZ" if a + b != "II"]
-                px = np.mean([sum(prob for pair, prob in zip(labels, channel.gate_arguments) if pair[q] in "XY") for q in (0, 1)])
-                pz = np.mean([sum(prob for pair, prob in zip(labels, channel.gate_arguments) if pair[q] in "ZY") for q in (0, 1)])
+                labels = [a + b for a in "IXYZ" for b in "IXYZ" if a + b != "II"]
+                px = np.mean(
+                    [sum(prob for pair, prob in zip(labels, channel.gate_arguments) if pair[q] in "XY") for q in (0, 1)]
+                )
+                pz = np.mean(
+                    [sum(prob for pair, prob in zip(labels, channel.gate_arguments) if pair[q] in "ZY") for q in (0, 1)]
+                )
                 return float(px), float(pz)
 
             raise ValueError(f"Unsupported noise channel: {channel.gate_name}")
 
-
-        channels = [self.single_qubit_gate_noise, self.two_qubit_gate_noise,self.reset_noise,self.hardware_event_noise]
+        channels = [
+            self.single_qubit_gate_noise,
+            self.two_qubit_gate_noise,
+            self.reset_noise,
+            self.hardware_event_noise,
+        ]
 
         if idle_noise_duration is not None:
             channels.append(self.idle_noise(idle_noise_duration))
@@ -201,7 +221,4 @@ class NoiseModel:
         if not channels:
             return 0.0, 0.0
 
-        return tuple(
-            np.mean([_channel_prob(ch) for ch in channels], axis=0)
-        )
-
+        return tuple(np.mean([_channel_prob(ch) for ch in channels], axis=0))

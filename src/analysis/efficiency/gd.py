@@ -12,14 +12,19 @@ if TYPE_CHECKING:
     from src.models.hardware import HardwareModel
     from src.structure.gate_distribution import GateDistribution
 
+
 class GateDistributionAnalyzer(MetricExtractor):
-    def __init__(self, gd: GateDistribution,  hardware: HardwareModel):
+    def __init__(self, gd: GateDistribution, hardware: HardwareModel):
         self.gd = gd
         self.hw = hardware
 
-    def analyze(self) -> dict[str, object]: # assume non-empty circuit with >0 2q-gates, only resets/unitary 1- or 2-qubit gates/measurements, valid hardware parameters (especially gate set has canonical stim gate names)
-        runtime_result : dict[str, object] = {}
-        compilation_result : dict[str, object] = {}
+    def analyze(
+        self,
+    ) -> dict[
+        str, object
+    ]:  # assume non-empty circuit with >0 2q-gates, only resets/unitary 1- or 2-qubit gates/measurements, valid hardware parameters (especially gate set has canonical stim gate names)
+        runtime_result: dict[str, object] = {}
+        compilation_result: dict[str, object] = {}
 
         # composition
         runtime_result["nr_gates"] = self._nr_gates()
@@ -43,14 +48,20 @@ class GateDistributionAnalyzer(MetricExtractor):
 
         Range [0, 1]. Lower is better usually.
         """
-        return sum(count for name, count in self.gd.gd.items() if stim.gate_data(name).is_two_qubit_gate) / self._nr_gates()
+        return (
+            sum(count for name, count in self.gd.gd.items() if stim.gate_data(name).is_two_qubit_gate)
+            / self._nr_gates()
+        )
 
     def _share_measurements(self) -> float:
         """Fraction of gates producing a measurement result (including measure-and-reset gates like MR).
 
         Range [0, 1]. Lower is better usually.
         """
-        return sum(count for name, count in self.gd.gd.items() if stim.gate_data(name).produces_measurements) / self._nr_gates()
+        return (
+            sum(count for name, count in self.gd.gd.items() if stim.gate_data(name).produces_measurements)
+            / self._nr_gates()
+        )
 
     def _share_resets(self) -> float:
         """Fraction of gates resetting a qubit (including measure-and-reset gates like MR, which also count as measurements).
@@ -72,7 +83,14 @@ class GateDistributionAnalyzer(MetricExtractor):
         Range [0, 1]. Higher is better.
         """
         nr_2q_gates = sum(count for name, count in self.gd.gd.items() if stim.gate_data(name).is_two_qubit_gate)
-        return sum(count for name, count in self.gd.gd.items() if stim.gate_data(name).is_two_qubit_gate and name in self.hw.native_gates) / nr_2q_gates
+        return (
+            sum(
+                count
+                for name, count in self.gd.gd.items()
+                if stim.gate_data(name).is_two_qubit_gate and name in self.hw.native_gates
+            )
+            / nr_2q_gates
+        )
 
     def _estimated_nr_gates_post_transpilation(self) -> int:
         """Rough number of gates after decomposing each non-native gate on its own into native gates.
@@ -89,7 +107,7 @@ class GateDistributionAnalyzer(MetricExtractor):
             elif name == "SWAP":
                 total += 9 * count
             else:
-                total +=(3 if data.is_two_qubit_gate or data.produces_measurements or data.is_reset else 2) * count
+                total += (3 if data.is_two_qubit_gate or data.produces_measurements or data.is_reset else 2) * count
         return total
 
     def _estimated_nr_2q_gates_post_transpilation(self) -> int:
@@ -97,4 +115,8 @@ class GateDistributionAnalyzer(MetricExtractor):
 
         Range [nr_2q_gates, inf). Lower is better.
         """
-        return sum(count * (3 if name == "SWAP" and name not in self.hw.native_gates else 1) for name, count in self.gd.gd.items() if stim.gate_data(name).is_two_qubit_gate)
+        return sum(
+            count * (3 if name == "SWAP" and name not in self.hw.native_gates else 1)
+            for name, count in self.gd.gd.items()
+            if stim.gate_data(name).is_two_qubit_gate
+        )

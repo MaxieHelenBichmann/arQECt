@@ -1,4 +1,3 @@
-
 """Run the model accuracy experiments by comparing hardware events of different circuits on the abstract executions and actual compilations (ground truth)."""
 
 import shutil
@@ -35,14 +34,27 @@ def run(platforms: list[PlatformTag], max_qubits: int, max_compile_time: float, 
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="Compare abstract executions and compilations of circuits on hardware configs.")
-    parser.add_argument("--platform", nargs="+", choices=["TI", "NA", "SC"], default=["TI", "NA", "SC"],
-                        help="only run configs of these platforms (default: all)")
-    parser.add_argument("--max-qubits", type=int, default=sys.maxsize, help="skip circuits with more qubits (default: no limit)")
-    parser.add_argument("--max-compile-time", type=float, default=600.0, help="time limit per compilation in seconds (default: 600)")
-    parser.add_argument("--clean", action="store_true",
-                        help="delete all results (raw, intermediate csvs, plots) of the run platforms before running")
+    parser = argparse.ArgumentParser(
+        description="Compare abstract executions and compilations of circuits on hardware configs."
+    )
+    parser.add_argument(
+        "--platform",
+        nargs="+",
+        choices=["TI", "NA", "SC"],
+        default=["TI", "NA", "SC"],
+        help="only run configs of these platforms (default: all)",
+    )
+    parser.add_argument(
+        "--max-qubits", type=int, default=sys.maxsize, help="skip circuits with more qubits (default: no limit)"
+    )
+    parser.add_argument(
+        "--max-compile-time", type=float, default=600.0, help="time limit per compilation in seconds (default: 600)"
+    )
+    parser.add_argument(
+        "--clean",
+        action="store_true",
+        help="delete all results (raw, intermediate csvs, plots) of the run platforms before running",
+    )
     args = parser.parse_args()
 
     run(platforms=args.platform, max_qubits=args.max_qubits, max_compile_time=args.max_compile_time, clean=args.clean)
-

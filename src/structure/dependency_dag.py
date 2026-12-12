@@ -10,13 +10,17 @@ from src.analysis.processor import GateProcessor
 import stim
 from dataclasses import dataclass, field
 
+
 @dataclass(slots=True)
 class DAGGate:
     qubits: tuple[int, ...]
     readout: bool = False
     predecessors: set[int] = field(default_factory=set)
     successors: set[int] = field(default_factory=set)
-    schedule_interval: tuple[int | None, int | None] = field(default_factory=lambda: (None, None))  # (asap schedule time, alap schedule time)
+    schedule_interval: tuple[int | None, int | None] = field(
+        default_factory=lambda: (None, None)
+    )  # (asap schedule time, alap schedule time)
+
 
 class DependencyDAG(GateProcessor):
     """A dependency DAG that tracks the dependencies between gates in a circuit."""
@@ -37,14 +41,21 @@ class DependencyDAG(GateProcessor):
         asap_time = max(self.dag[p].schedule_interval[0] for p in predecessors) + 1 if predecessors else 1
         self.depth = max(self.depth, asap_time)
 
-        self.dag[self._index] = DAGGate(qubits=qubits, readout=stim.gate_data(gate.name).produces_measurements, predecessors=predecessors, schedule_interval=(asap_time, None))
+        self.dag[self._index] = DAGGate(
+            qubits=qubits,
+            readout=stim.gate_data(gate.name).produces_measurements,
+            predecessors=predecessors,
+            schedule_interval=(asap_time, None),
+        )
         for q in qubits:
             self._last_gate[q] = self._index
         self._index += 1
 
     def finalize(self) -> None:
         for node in reversed(self.dag.values()):  # keys in index order (successors always higher index)
-            alap_time = min(self.dag[s].schedule_interval[1] for s in node.successors) - 1 if node.successors else self.depth
+            alap_time = (
+                min(self.dag[s].schedule_interval[1] for s in node.successors) - 1 if node.successors else self.depth
+            )
             node.schedule_interval = (node.schedule_interval[0], alap_time)
 
     def __repr__(self) -> str:
@@ -57,4 +68,3 @@ class DependencyDAG(GateProcessor):
             successors = ", ".join(map(str, sorted(node.successors))) or "-"
             lines.append(f"  {index:>3}: {node.qubits} | {predecessors} --> {successors}")
         return "\n".join(lines)
-    

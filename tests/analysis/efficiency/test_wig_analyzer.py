@@ -39,8 +39,12 @@ def test_partner_capacity_with_capacity_one(hardware):
     result = analyze(STAR, hardware)
 
     assert result["fraction_of_partner_capacity_exceeding_qubits"] == 0.25  # only qubit 0 (3 partners)
-    assert result["weighted_fraction_of_partner_capacity_exceeding_qubits"] == pytest.approx((1 - 2 / 4) / 4)  # qubit 0 keeps 1 local
-    assert result["fraction_of_effective_partner_capacity_exceeding_qubits"] == 0.25  # qubit 0: 2^1.5 effective partners
+    assert result["weighted_fraction_of_partner_capacity_exceeding_qubits"] == pytest.approx(
+        (1 - 2 / 4) / 4
+    )  # qubit 0 keeps 1 local
+    assert (
+        result["fraction_of_effective_partner_capacity_exceeding_qubits"] == 0.25
+    )  # qubit 0: 2^1.5 effective partners
     assert result["max_partner_capacity_ratio"] == 3.0
 
 
@@ -74,7 +78,12 @@ def test_statically_servable_interaction_fraction():
     assert analyze(STAR, TrappedIonsModel(2, 1, NATIVE_GATES))["statically_servable_interaction_fraction"] == 0.5
     # capacity 3: everything static
     assert analyze(STAR, TrappedIonsModel(4, 1, NATIVE_GATES))["statically_servable_interaction_fraction"] == 1.0
-    assert analyze(STAR, SuperconductingQubitsModel(4, DURATIONS, {3: 1, 1: 3}, NATIVE_GATES))["statically_servable_interaction_fraction"] == 1.0
+    assert (
+        analyze(STAR, SuperconductingQubitsModel(4, DURATIONS, {3: 1, 1: 3}, NATIVE_GATES))[
+            "statically_servable_interaction_fraction"
+        ]
+        == 1.0
+    )
 
 
 def test_capacity_constrained_qubit_partition():
@@ -83,7 +92,12 @@ def test_capacity_constrained_qubit_partition():
     # capacity 3: one group for all
     assert analyze(STAR, TrappedIonsModel(4, 1, NATIVE_GATES))["capacity_constrained_qubit_partition"] == 0.0
     # superconducting star: qubit 0 is the center and all edges go through it
-    assert analyze(STAR, SuperconductingQubitsModel(4, DURATIONS, {3: 1, 1: 3}, NATIVE_GATES))["capacity_constrained_qubit_partition"] == 0.0
+    assert (
+        analyze(STAR, SuperconductingQubitsModel(4, DURATIONS, {3: 1, 1: 3}, NATIVE_GATES))[
+            "capacity_constrained_qubit_partition"
+        ]
+        == 0.0
+    )
 
 
 def test_superconducting_partition_cuts_edges_not_touching_the_center():
@@ -95,18 +109,30 @@ def test_superconducting_partition_cuts_edges_not_touching_the_center():
 
 def test_non_bipartite_interaction_fraction():
     assert analyze(STAR, TrappedIonsModel(2, 1, NATIVE_GATES))["non_bipartite_interaction_fraction"] == 0.0
-    assert analyze(TRIANGLE, TrappedIonsModel(2, 1, NATIVE_GATES))["non_bipartite_interaction_fraction"] == pytest.approx(1 / 3)
+    assert analyze(TRIANGLE, TrappedIonsModel(2, 1, NATIVE_GATES))[
+        "non_bipartite_interaction_fraction"
+    ] == pytest.approx(1 / 3)
 
 
-@pytest.mark.parametrize("hardware", [
-    TrappedIonsModel(2, 2, NATIVE_GATES), NeutralAtomsModel(2, 2, NATIVE_GATES), SuperconductingQubitsModel(7, DURATIONS, {2: 6, 3: 1}, NATIVE_GATES),
-])
+@pytest.mark.parametrize(
+    "hardware",
+    [
+        TrappedIonsModel(2, 2, NATIVE_GATES),
+        NeutralAtomsModel(2, 2, NATIVE_GATES),
+        SuperconductingQubitsModel(7, DURATIONS, {2: 6, 3: 1}, NATIVE_GATES),
+    ],
+)
 def test_steane_metrics_are_within_their_ranges(hardware):
     result = analyze(STEANE, hardware)
 
-    for key in ["fraction_of_partner_capacity_exceeding_qubits", "weighted_fraction_of_partner_capacity_exceeding_qubits",
-                "fraction_of_effective_partner_capacity_exceeding_qubits", "average_interaction_partner_diversity",
-                "statically_servable_interaction_fraction", "capacity_constrained_qubit_partition"]:
+    for key in [
+        "fraction_of_partner_capacity_exceeding_qubits",
+        "weighted_fraction_of_partner_capacity_exceeding_qubits",
+        "fraction_of_effective_partner_capacity_exceeding_qubits",
+        "average_interaction_partner_diversity",
+        "statically_servable_interaction_fraction",
+        "capacity_constrained_qubit_partition",
+    ]:
         assert 0 <= result[key] <= 1
     assert 0 <= result["non_bipartite_interaction_fraction"] <= 0.5
     assert 0 <= result["average_interaction_entropy"] <= math.log2(6)

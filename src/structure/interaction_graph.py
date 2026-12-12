@@ -9,6 +9,7 @@ from src.analysis.processor import GateProcessor
 import stim
 from collections import defaultdict
 
+
 class InteractionGraph(GateProcessor):
     """A weighted undirected interaction graph that tracks the interactions between qubits in a circuit."""
 
@@ -30,7 +31,9 @@ class InteractionGraph(GateProcessor):
         return f"InteractionGraph(nr_qubits={len(self.graph)}, nr_edges={nr_edges})"
 
     def __str__(self) -> str:
-        edges = sorted((a, b, weight) for a, neighbors in self.graph.items() for b, weight in neighbors.items() if a < b)
+        edges = sorted(
+            (a, b, weight) for a, neighbors in self.graph.items() for b, weight in neighbors.items() if a < b
+        )
         lines = [f"InteractionGraph with {len(self.graph)} qubits and {len(edges)} edges (qubit - qubit: weight):"]
         lines += [f"  {a:>3} - {b:<3}: {weight}" for a, b, weight in edges]
         return "\n".join(lines)

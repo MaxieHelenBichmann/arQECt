@@ -8,14 +8,15 @@ import stim
 
 from collections import Counter
 
+
 class GateDistribution(GateProcessor):
     """A small lookup data structure about the distribution of gate types in a circuit."""
 
     def __init__(self) -> None:
-        self.gd :  Counter[str] = Counter()
+        self.gd: Counter[str] = Counter()
 
     def process(self, gate: stim.CircuitInstruction) -> None:
-        self.gd[gate.name] += 1 
+        self.gd[gate.name] += 1
 
     def finalize(self) -> None:
         pass
@@ -27,4 +28,3 @@ class GateDistribution(GateProcessor):
         lines = [f"GateDistribution with {self.gd.total()} gates ({len(self.gd)} types):"]
         lines += [f"  {name}: {count}x" for name, count in self.gd.most_common()]
         return "\n".join(lines)
-    

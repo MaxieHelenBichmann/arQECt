@@ -26,7 +26,11 @@ from src.circuits.circuit import QECCircuit
 from src.models.noise.noise import NoiseModel, ErrorChannel
 
 
-def build_compiled_noisy_circuit(qec_circuit: QECCircuit, noise_model: NoiseModel, details: dict) -> tuple[stim.Circuit, QECCircuit, bool]: # assume circuit only has 1q / 2q gates, measurements and resets on plain qubits
+def build_compiled_noisy_circuit(
+    qec_circuit: QECCircuit, noise_model: NoiseModel, details: dict
+) -> tuple[
+    stim.Circuit, QECCircuit, bool
+]:  # assume circuit only has 1q / 2q gates, measurements and resets on plain qubits
     """Noisy circuit (in compiled order if valid), the QEC circuit with its measurement indices remapped to that order, and whether the compiled order is used."""
     noisy_circuit = stim.Circuit()
 
@@ -54,9 +58,13 @@ def build_compiled_noisy_circuit(qec_circuit: QECCircuit, noise_model: NoiseMode
         i = None
         if kind == "op":
             if not pending[qubits[0]]:
-                raise RuntimeError(f"Compiled schedule has more operations than the original circuit on qubit {qubits[0]}.")
+                raise RuntimeError(
+                    f"Compiled schedule has more operations than the original circuit on qubit {qubits[0]}."
+                )
             i = pending[qubits[0]][0]
-            if any(not pending[q] or pending[q][0] != i for q in qubits) or len(qubits) != len(operations[i].targets_copy()):
+            if any(not pending[q] or pending[q][0] != i for q in qubits) or len(qubits) != len(
+                operations[i].targets_copy()
+            ):
                 in_order = False
             for q in qubits:
                 pending[q].popleft()
@@ -72,7 +80,11 @@ def build_compiled_noisy_circuit(qec_circuit: QECCircuit, noise_model: NoiseMode
                 add_noise(noise_model.idle_noise(wait), [q], "idle")
         data = stim.gate_data(gate.name)
         if data.produces_measurements and noise_model.measurement_noise.gate_arguments:
-            noisy_circuit.append(stim.CircuitInstruction(gate.name, gate.targets_copy(), noise_model.measurement_noise.gate_arguments, tag="meas"))
+            noisy_circuit.append(
+                stim.CircuitInstruction(
+                    gate.name, gate.targets_copy(), noise_model.measurement_noise.gate_arguments, tag="meas"
+                )
+            )
         else:
             noisy_circuit.append(gate)
         if data.is_two_qubit_gate:
@@ -83,7 +95,7 @@ def build_compiled_noisy_circuit(qec_circuit: QECCircuit, noise_model: NoiseMode
             add_noise(noise_model.single_qubit_gate_noise, qubits, "1q")
 
     remap = {}  # original measurement index -> new measurement index
-    if in_order: # replay the compiled schedule
+    if in_order:  # replay the compiled schedule
         for kind, qubits, waits, i in order:
             if kind == "move":
                 add_noise(noise_model.hardware_event_noise, qubits, "hw")
@@ -98,7 +110,7 @@ def build_compiled_noisy_circuit(qec_circuit: QECCircuit, noise_model: NoiseMode
                     remap[measurement[i]] = len(remap)
                 add_operation(i, [dict(zip(qubits, waits))[t.value] for t in operations[i].targets_copy()])
 
-    else: # original order, each qubit's moves and waits before its k-th operation (as in the compiled schedule)
+    else:  # original order, each qubit's moves and waits before its k-th operation (as in the compiled schedule)
         moves: defaultdict[tuple[int, int], int] = defaultdict(int)  # (qubit, k) -> moves before its k-th operation
         waited: dict[tuple[int, int], int] = {}  # (qubit, k) -> wait before its k-th operation
         done: defaultdict[int, int] = defaultdict(int)  # qubit -> scheduled operations so far
@@ -120,14 +132,18 @@ def build_compiled_noisy_circuit(qec_circuit: QECCircuit, noise_model: NoiseMode
             add_operation(i, [waited[(q, k[q])] for q in qubits])
             for q in qubits:
                 k[q] += 1
-        for q in range(qec_circuit.circuit.num_qubits): # moves after the last operation
+        for q in range(qec_circuit.circuit.num_qubits):  # moves after the last operation
             for _ in range(moves[(q, k[q])]):
                 add_noise(noise_model.hardware_event_noise, [q], "hw")
         remap = {m: m for m in measurement.values()}
 
     compiled_qec_circuit = dataclasses.replace(
         qec_circuit,
-        verification={remap[i]: v for i, v in qec_circuit.verification.items()} if qec_circuit.verification is not None else None,
-        syndrome_measurements=[remap[i] for i in qec_circuit.syndrome_measurements] if qec_circuit.syndrome_measurements is not None else None,
+        verification={remap[i]: v for i, v in qec_circuit.verification.items()}
+        if qec_circuit.verification is not None
+        else None,
+        syndrome_measurements=[remap[i] for i in qec_circuit.syndrome_measurements]
+        if qec_circuit.syndrome_measurements is not None
+        else None,
     )
     return noisy_circuit, compiled_qec_circuit, in_order

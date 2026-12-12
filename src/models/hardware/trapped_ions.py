@@ -23,6 +23,7 @@ from src.models.common import GateKind, HardwareEventLocation, NoiseTag
 
 from dataclasses import dataclass, field
 
+
 @dataclass
 class TrappedIonsHardwareEvents:
     interaction_zone_entry: list[HardwareEventLocation] = field(default_factory=list)
@@ -30,7 +31,15 @@ class TrappedIonsHardwareEvents:
 
 
 class TrappedIonsModel(GateProcessor):
-    def __init__(self, interaction_zone_capacity: int, nr_interaction_sites: int, native_gates: set[str], noise_model: NoiseModel | None = None, seed: int = 42, gate_durations: dict[GateKind, float] | None = None):
+    def __init__(
+        self,
+        interaction_zone_capacity: int,
+        nr_interaction_sites: int,
+        native_gates: set[str],
+        noise_model: NoiseModel | None = None,
+        seed: int = 42,
+        gate_durations: dict[GateKind, float] | None = None,
+    ):
         if interaction_zone_capacity < 2:
             raise ValueError("Interaction zone capacity must be at least 2.")
         if nr_interaction_sites < 1:
@@ -41,21 +50,27 @@ class TrappedIonsModel(GateProcessor):
         self.interaction_zone_capacity: int = interaction_zone_capacity
         self.nr_interaction_sites: int = nr_interaction_sites
         self.noise_model: NoiseModel = noise_model if noise_model is not None else NoiseModel.empty()
-        self.native_gates : set[str] = native_gates
-        self.gate_durations: dict[GateKind, float] = gate_durations if gate_durations is not None else {"SN": 0, "MS": 0, "EN": 0, "HW": 0} # needed for idle noise
+        self.native_gates: set[str] = native_gates
+        self.gate_durations: dict[GateKind, float] = (
+            gate_durations if gate_durations is not None else {"SN": 0, "MS": 0, "EN": 0, "HW": 0}
+        )  # needed for idle noise
         self._rng: random.Random = random.Random(seed)
 
         self.hardware_events: TrappedIonsHardwareEvents = TrappedIonsHardwareEvents()
         self.noisy_circuit: stim.Circuit = stim.Circuit()
 
-        self._qubit_steps: defaultdict[int, int] = defaultdict(int) # qubit -> number of completed anchor operations
+        self._qubit_steps: defaultdict[int, int] = defaultdict(int)  # qubit -> number of completed anchor operations
 
-        self._zones: tuple[dict[int, int], ...] = tuple(dict() for _ in range(self.nr_interaction_sites)) # tuple of (qubit -> lru_time_step), kept in lru order (oldest first)
-        self._zone_of: dict[int, int] = {} # qubit -> zone_id, for every qubit inside an interaction zone (optim)
+        self._zones: tuple[dict[int, int], ...] = tuple(
+            dict() for _ in range(self.nr_interaction_sites)
+        )  # tuple of (qubit -> lru_time_step), kept in lru order (oldest first)
+        self._zone_of: dict[int, int] = {}  # qubit -> zone_id, for every qubit inside an interaction zone (optim)
         self._lru_time_step: int = 0
 
         self._clock: float = 0  # summed duration of all gates and hardware events so far
-        self._last_busy: defaultdict[int, float] = defaultdict(float)  # qubit -> clock at the end of its last gate or hardware event
+        self._last_busy: defaultdict[int, float] = defaultdict(
+            float
+        )  # qubit -> clock at the end of its last gate or hardware event
 
     def process(self, gate: stim.CircuitInstruction) -> None:
         """Executes a gate on the trapped ion model, extracting the execution proxy (interaction zone entries and evictions) and constructing a noisy circuit on its basis."""
@@ -67,18 +82,22 @@ class TrappedIonsModel(GateProcessor):
             qubit = targets[0].value
             zone_id = self._zone_of.get(qubit)
 
-            if zone_id is not None: # Cache Hit
-                del self._zones[zone_id][qubit] # preserve lru order
+            if zone_id is not None:  # Cache Hit
+                del self._zones[zone_id][qubit]  # preserve lru order
                 self._zones[zone_id][qubit] = self._lru_time_step
                 self._lru_time_step += 1
-            else: # Cache Miss
+            else:  # Cache Miss
                 zone_id = self._choose_zone(1)
                 self._add_qubit_to_zone(qubit, zone_id)
 
             if data.produces_measurements:
                 self._update_idle_noise(self.gate_durations["MS"], qubit)
                 if self.noise_model.measurement_noise.gate_arguments:
-                    self.noisy_circuit.append(stim.CircuitInstruction(name, targets, self.noise_model.measurement_noise.gate_arguments, tag="meas"))
+                    self.noisy_circuit.append(
+                        stim.CircuitInstruction(
+                            name, targets, self.noise_model.measurement_noise.gate_arguments, tag="meas"
+                        )
+                    )
                 else:
                     self.noisy_circuit.append(gate)
             else:
@@ -99,15 +118,15 @@ class TrappedIonsModel(GateProcessor):
             zone_id_src = self._zone_of.get(src_qubit)
             zone_id_tgt = self._zone_of.get(tgt_qubit)
 
-            if zone_id_src is not None and zone_id_tgt is not None: # Cache Hit
-                if zone_id_src == zone_id_tgt: # both in same zone
-                    del self._zones[zone_id_src][src_qubit] # preserve lru order
+            if zone_id_src is not None and zone_id_tgt is not None:  # Cache Hit
+                if zone_id_src == zone_id_tgt:  # both in same zone
+                    del self._zones[zone_id_src][src_qubit]  # preserve lru order
                     self._zones[zone_id_src][src_qubit] = self._lru_time_step
                     self._lru_time_step += 1
-                    del self._zones[zone_id_tgt][tgt_qubit] # preserve lru order
+                    del self._zones[zone_id_tgt][tgt_qubit]  # preserve lru order
                     self._zones[zone_id_tgt][tgt_qubit] = self._lru_time_step
                     self._lru_time_step += 1
-                else: # both in different zones: Target -> Source
+                else:  # both in different zones: Target -> Source
                     del self._zones[zone_id_tgt][tgt_qubit]
                     del self._zone_of[tgt_qubit]
                     self._update_idle_noise(self.gate_durations["HW"], tgt_qubit)
@@ -119,7 +138,7 @@ class TrappedIonsModel(GateProcessor):
                     self._lru_time_step += 1
                     self._add_qubit_to_zone(tgt_qubit, zone_id_src)
 
-            elif (zone_id_src is None) != (zone_id_tgt is None): # Partial Cache Hit
+            elif (zone_id_src is None) != (zone_id_tgt is None):  # Partial Cache Hit
                 if zone_id_src is not None:
                     cached_zone, not_cached_qubit, cached_qubit = zone_id_src, tgt_qubit, src_qubit
                 else:
@@ -131,7 +150,7 @@ class TrappedIonsModel(GateProcessor):
                 self._lru_time_step += 1
                 self._add_qubit_to_zone(not_cached_qubit, cached_zone)
 
-            else: # Cache Miss
+            else:  # Cache Miss
                 zone_id = self._choose_zone(2)
 
                 self._add_qubit_to_zone(src_qubit, zone_id)
@@ -150,7 +169,7 @@ class TrappedIonsModel(GateProcessor):
     def _choose_zone(self, qubit_count: int) -> int:
         def eviction_cost(zone: dict[int, int]) -> tuple[int, int]:
             nr_evictions = max(0, len(zone) + qubit_count - self.interaction_zone_capacity)
-            return nr_evictions, sum(islice(zone.values(), nr_evictions)) # exploit lru order
+            return nr_evictions, sum(islice(zone.values(), nr_evictions))  # exploit lru order
 
         costs = [eviction_cost(zone) for zone in self._zones]
         minimal_cost = min(costs)
@@ -166,8 +185,8 @@ class TrappedIonsModel(GateProcessor):
             self._update_idle_noise(self.gate_durations["HW"], qubit)
             self._add_noise(self.noise_model.hardware_event_noise, [qubit], "hw")
             self.hardware_events.interaction_zone_entry.append((qubit, self._qubit_steps[qubit]))
-        else: # evict (will never evict the cached partner qubit of a two-qubit gate, as it is most recently used and there exists at least one more stale qubit in the zone as it is full and at least of size 2)
-            lru_qubit = next(iter(self._zones[zone_id])) # exploit lru order
+        else:  # evict (will never evict the cached partner qubit of a two-qubit gate, as it is most recently used and there exists at least one more stale qubit in the zone as it is full and at least of size 2)
+            lru_qubit = next(iter(self._zones[zone_id]))  # exploit lru order
             del self._zones[zone_id][lru_qubit]
             del self._zone_of[lru_qubit]
             self._update_idle_noise(self.gate_durations["HW"], lru_qubit)
@@ -193,7 +212,9 @@ class TrappedIonsModel(GateProcessor):
 
     def _add_noise(self, channel: ErrorChannel, qubits: list[int], tag: NoiseTag) -> None:
         if channel.gate_name != "I":
-            self.noisy_circuit.append(stim.CircuitInstruction(channel.gate_name, qubits, channel.gate_arguments, tag=tag))
+            self.noisy_circuit.append(
+                stim.CircuitInstruction(channel.gate_name, qubits, channel.gate_arguments, tag=tag)
+            )
 
     def __repr__(self) -> str:
         return (

@@ -19,14 +19,18 @@ MAX_FAULT_SETS = 1_000_000
 
 def hardware(noisy_circuit: stim.Circuit) -> SuperconductingQubitsModel:
     # the analyzer only reads the noisy circuit, so it is set directly to control exactly which errors happen
-    hw = SuperconductingQubitsModel(noisy_circuit.num_qubits, DURATIONS, {2: noisy_circuit.num_qubits}, {"H", "CX", "M", "R"})
+    hw = SuperconductingQubitsModel(
+        noisy_circuit.num_qubits, DURATIONS, {2: noisy_circuit.num_qubits}, {"H", "CX", "M", "R"}
+    )
     hw.noisy_circuit = noisy_circuit
     return hw
 
 
 def analyze(noisy_circuit: stim.Circuit, state="0", accept_if=None) -> dict[str, object]:
     hw = hardware(noisy_circuit)
-    return StatePreparationCircuitAnalyzer(hw.noisy_circuit, STABILIZERS, LOGICAL_OPERATORS, MAX_FAULT_SETS, accept_if, state).analyze()
+    return StatePreparationCircuitAnalyzer(
+        hw.noisy_circuit, STABILIZERS, LOGICAL_OPERATORS, MAX_FAULT_SETS, accept_if, state
+    ).analyze()
 
 
 def test_missing_state_raises():

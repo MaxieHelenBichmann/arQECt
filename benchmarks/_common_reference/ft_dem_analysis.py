@@ -1,4 +1,3 @@
-
 from src.circuits.circuit import GadgetType, QECCircuit
 from collections.abc import Callable
 from collections import defaultdict
@@ -9,21 +8,21 @@ import time
 import numpy as np
 
 
-
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # prepare DEM: (probability of mechanism, flip mask of mechanism) per error mechanism + additional info
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
+
 def prepare_dem_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circuit) -> tuple:
     match circuit_data.quantum_state:
         case "0":
-            target_logicals = [z for (_,z) in circuit_data.logical_operators]
+            target_logicals = [z for (_, z) in circuit_data.logical_operators]
         case "+":
-            target_logicals = [x for (x,_) in circuit_data.logical_operators]
+            target_logicals = [x for (x, _) in circuit_data.logical_operators]
         case "1":
-            target_logicals = [-z for (_,z) in circuit_data.logical_operators]
+            target_logicals = [-z for (_, z) in circuit_data.logical_operators]
         case "-":
-            target_logicals = [-x for (x,_) in circuit_data.logical_operators]
+            target_logicals = [-x for (x, _) in circuit_data.logical_operators]
 
     experiment = noisy_circuit.copy()
     m0 = experiment.num_measurements
@@ -37,11 +36,11 @@ def prepare_dem_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circuit) -> tup
     g = len(circuit_data.stabilizers)
     v = len(circuit_data.verification)
 
-    for j in range(g): # D_0..D_(g-1) syndrome
+    for j in range(g):  # D_0..D_(g-1) syndrome
         experiment.append("DETECTOR", [stim.target_rec(m0 + j - n_meas)])
-    for idx in circuit_data.verification: # D_g..D_(g+v-1) post-selection
+    for idx in circuit_data.verification:  # D_g..D_(g+v-1) post-selection
         experiment.append("DETECTOR", [stim.target_rec(idx - n_meas)])
-    for k in range(len(target_logicals)): # L_0..L_k target logical operations
+    for k in range(len(target_logicals)):  # L_0..L_k target logical operations
         experiment.append("OBSERVABLE_INCLUDE", [stim.target_rec(m0 + g + k - n_meas)], k)
 
     # correct noiseless original circuit: trivial syndrome & +1 target logical operations & accepting verification
@@ -77,7 +76,10 @@ def prepare_dem_en(circuit_data: QECCircuit, noisy_circuit: stim.Circuit) -> tup
     correlators = []
     for i, (x, z) in enumerate(circuit_data.logical_operators):
         targets += [x, z]
-        correlators += [x * stim.PauliString("_" * (reference + i) + "X"), z * stim.PauliString("_" * (reference + i) + "Z")]
+        correlators += [
+            x * stim.PauliString("_" * (reference + i) + "X"),
+            z * stim.PauliString("_" * (reference + i) + "Z"),
+        ]
 
     # add necessary measurements to verify prepared Bell state between reference and logical input qubits
     for obs in [*circuit_data.stabilizers, *correlators]:
@@ -87,9 +89,9 @@ def prepare_dem_en(circuit_data: QECCircuit, noisy_circuit: stim.Circuit) -> tup
     n_meas = experiment.num_measurements
     g = len(circuit_data.stabilizers)
 
-    for j in range(g): # D_0..D_(g-1) syndrome
+    for j in range(g):  # D_0..D_(g-1) syndrome
         experiment.append("DETECTOR", [stim.target_rec(m0 + j - n_meas)])
-    for k in range(len(correlators)): # L_0..L_(2k-1) correlator operations
+    for k in range(len(correlators)):  # L_0..L_(2k-1) correlator operations
         experiment.append("OBSERVABLE_INCLUDE", [stim.target_rec(m0 + g + k - n_meas)], k)
 
     # correct noiseless original circuit: trivial syndrome & +1 correlators
@@ -117,7 +119,10 @@ def prepare_dem_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit) -> tup
     correlators = []
     for i, (x, z) in enumerate(circuit_data.logical_operators):
         targets += [x, z]
-        correlators += [x * stim.PauliString("_" * (reference + i) + "X"), z * stim.PauliString("_" * (reference + i) + "Z")]
+        correlators += [
+            x * stim.PauliString("_" * (reference + i) + "X"),
+            z * stim.PauliString("_" * (reference + i) + "Z"),
+        ]
 
     # add necessary measurements to force / prepare one arbitrary Bell state between reference and logical qubits
     observables = [*circuit_data.stabilizers, *correlators]
@@ -137,12 +142,16 @@ def prepare_dem_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit) -> tup
     n_meas = experiment.num_measurements
     g = len(circuit_data.stabilizers)
 
-    for j in range(g): # D_0..D_(g-1) syndrome (state preservation)
+    for j in range(g):  # D_0..D_(g-1) syndrome (state preservation)
         experiment.append("DETECTOR", [stim.target_rec(j - n_meas), stim.target_rec(m1 + j - n_meas)])
-    for j, idx in enumerate(circuit_data.syndrome_measurements): # D_g..D_(2g-1) syndrome extraction: initial perfect vs noisily extracted stabilizer measurement
+    for j, idx in enumerate(
+        circuit_data.syndrome_measurements
+    ):  # D_g..D_(2g-1) syndrome extraction: initial perfect vs noisily extracted stabilizer measurement
         experiment.append("DETECTOR", [stim.target_rec(j - n_meas), stim.target_rec(m0 + idx - n_meas)])
-    for k in range(len(correlators)): # L_0..L_(2k-1) correlator operations (state preservation)
-        experiment.append("OBSERVABLE_INCLUDE", [stim.target_rec(g + k - n_meas), stim.target_rec(m1 + g + k - n_meas)], k)
+    for k in range(len(correlators)):  # L_0..L_(2k-1) correlator operations (state preservation)
+        experiment.append(
+            "OBSERVABLE_INCLUDE", [stim.target_rec(g + k - n_meas), stim.target_rec(m1 + g + k - n_meas)], k
+        )
 
     # correct noiseless original circuit: unchanged stabilizers & correlators, extracted syndrome = initial syndrome
     # --> detector/observable flips <--> changed syndrome bits | wrongly extracted syndrome bits | changed correlator measurement outcomes
@@ -191,7 +200,7 @@ def _truncate(truncation: str, rel: float, history: list[list[float]], tail: flo
 
 
 def run_dem_analysis_sp(dem: tuple, truncation: str, rel: float, max_fault_sets: int) -> dict:
-    result : dict[str, object] = {}
+    result: dict[str, object] = {}
     error_mechanisms, g, v, target_logicals = dem
 
     start = time.perf_counter()
@@ -199,24 +208,34 @@ def run_dem_analysis_sp(dem: tuple, truncation: str, rel: float, max_fault_sets:
     e = len(error_mechanisms)
     no_fault = np.prod([1 - p for p, _ in error_mechanisms])
     error_mechanisms = [(p / (1 - p), mask) for p, mask in error_mechanisms]
-    outcomes = defaultdict(lambda: defaultdict(float)) # syndrome -> logical class -> accumulated probability (accepted fault sets)
+    outcomes = defaultdict(
+        lambda: defaultdict(float)
+    )  # syndrome -> logical class -> accumulated probability (accepted fault sets)
     total, accepted, failed = 0.0, 0.0, 0.0
-    history = [] # measured rates (failed, rejected) per enumerated weight
+    history = []  # measured rates (failed, rejected) per enumerated weight
 
     layer = {(0, -1): no_fault}
     for weight in range(e + 1):
         max_weight = weight
         for (mask, _), prob in layer.items():
             total += prob
-            if (mask >> g) % (1 << v): # rejected by the verification
+            if (mask >> g) % (1 << v):  # rejected by the verification
                 continue
             accepted += prob
             outcomes[mask % (1 << g)][mask >> (g + v)] += prob
         failed = sum(sum(classes.values()) - max(classes.values()) for classes in outcomes.values())
 
         history.append([failed, total - accepted] if v else [failed])
-        work = sum(e - 1 - last for _, last in layer) # fault sets extended by the next weight
-        stop = "rule" if _truncate(truncation, rel, history, 1 - total) else "exhausted" if work == 0 else "budget" if work > max_fault_sets else None
+        work = sum(e - 1 - last for _, last in layer)  # fault sets extended by the next weight
+        stop = (
+            "rule"
+            if _truncate(truncation, rel, history, 1 - total)
+            else "exhausted"
+            if work == 0
+            else "budget"
+            if work > max_fault_sets
+            else None
+        )
         if stop:
             break
 
@@ -231,15 +250,17 @@ def run_dem_analysis_sp(dem: tuple, truncation: str, rel: float, max_fault_sets:
     tail = 1 - total
 
     result["n_mechanisms"] = e
-    result["max_weight"] =  max_weight
-    result["truncation_tail"] =  tail
-    result["stop"] = stop # why the enumeration stopped: truncation rule, all fault sets enumerated, or budget (max_fault_sets)
-    result["rejection_rate"] =  (total - accepted) / total
-    result["rejection_rate_lower"] =  total - accepted
-    result["rejection_rate_upper"] =  total - accepted + tail
-    result["logical_error_rate"] =  failed / accepted if accepted else None
-    result["logical_error_rate_lower"] =  failed / (accepted + tail) if accepted + tail else None
-    result["logical_error_rate_upper"] =  (failed + tail) / (accepted + tail) if accepted + tail else None
+    result["max_weight"] = max_weight
+    result["truncation_tail"] = tail
+    result["stop"] = (
+        stop  # why the enumeration stopped: truncation rule, all fault sets enumerated, or budget (max_fault_sets)
+    )
+    result["rejection_rate"] = (total - accepted) / total
+    result["rejection_rate_lower"] = total - accepted
+    result["rejection_rate_upper"] = total - accepted + tail
+    result["logical_error_rate"] = failed / accepted if accepted else None
+    result["logical_error_rate_lower"] = failed / (accepted + tail) if accepted + tail else None
+    result["logical_error_rate_upper"] = (failed + tail) / (accepted + tail) if accepted + tail else None
 
     t = time.perf_counter() - start
     result["wall_clock_s"] = t
@@ -248,7 +269,7 @@ def run_dem_analysis_sp(dem: tuple, truncation: str, rel: float, max_fault_sets:
 
 
 def run_dem_analysis_en(dem: tuple, truncation: str, rel: float, max_fault_sets: int) -> dict:
-    result : dict[str, object] = {}
+    result: dict[str, object] = {}
     error_mechanisms, g, targets = dem
 
     start = time.perf_counter()
@@ -256,9 +277,9 @@ def run_dem_analysis_en(dem: tuple, truncation: str, rel: float, max_fault_sets:
     e = len(error_mechanisms)
     no_fault = np.prod([1 - p for p, _ in error_mechanisms])
     error_mechanisms = [(p / (1 - p), mask) for p, mask in error_mechanisms]
-    outcomes = defaultdict(lambda: defaultdict(float)) # syndrome -> logical class -> accumulated probability
+    outcomes = defaultdict(lambda: defaultdict(float))  # syndrome -> logical class -> accumulated probability
     total, failed = 0.0, 0.0
-    history = [] # measured rate (failed) per enumerated weight
+    history = []  # measured rate (failed) per enumerated weight
 
     layer = {(0, -1): no_fault}
     for weight in range(e + 1):
@@ -269,8 +290,16 @@ def run_dem_analysis_en(dem: tuple, truncation: str, rel: float, max_fault_sets:
         failed = sum(sum(classes.values()) - max(classes.values()) for classes in outcomes.values())
 
         history.append([failed])
-        work = sum(e - 1 - last for _, last in layer) # fault sets extended by the next weight
-        stop = "rule" if _truncate(truncation, rel, history, 1 - total) else "exhausted" if work == 0 else "budget" if work > max_fault_sets else None
+        work = sum(e - 1 - last for _, last in layer)  # fault sets extended by the next weight
+        stop = (
+            "rule"
+            if _truncate(truncation, rel, history, 1 - total)
+            else "exhausted"
+            if work == 0
+            else "budget"
+            if work > max_fault_sets
+            else None
+        )
         if stop:
             break
 
@@ -287,7 +316,9 @@ def run_dem_analysis_en(dem: tuple, truncation: str, rel: float, max_fault_sets:
     result["n_mechanisms"] = e
     result["max_weight"] = max_weight
     result["truncation_tail"] = tail
-    result["stop"] = stop # why the enumeration stopped: truncation rule, all fault sets enumerated, or budget (max_fault_sets)
+    result["stop"] = (
+        stop  # why the enumeration stopped: truncation rule, all fault sets enumerated, or budget (max_fault_sets)
+    )
     result["logical_error_rate"] = failed / total
     result["logical_error_rate_lower"] = failed
     result["logical_error_rate_upper"] = failed + tail
@@ -299,7 +330,7 @@ def run_dem_analysis_en(dem: tuple, truncation: str, rel: float, max_fault_sets:
 
 
 def run_dem_analysis_se(dem: tuple, truncation: str, rel: float, max_fault_sets: int) -> dict:
-    result : dict[str, object] = {}
+    result: dict[str, object] = {}
     error_mechanisms, g, targets = dem
 
     start = time.perf_counter()
@@ -307,23 +338,31 @@ def run_dem_analysis_se(dem: tuple, truncation: str, rel: float, max_fault_sets:
     e = len(error_mechanisms)
     no_fault = np.prod([1 - p for p, _ in error_mechanisms])
     error_mechanisms = [(p / (1 - p), mask) for p, mask in error_mechanisms]
-    outcomes = defaultdict(lambda: defaultdict(float)) # syndrome -> logical class -> accumulated probability
+    outcomes = defaultdict(lambda: defaultdict(float))  # syndrome -> logical class -> accumulated probability
     total, wrong, failed = 0.0, 0.0, 0.0
-    history = [] # measured rates (failed, wrong) per enumerated weight
+    history = []  # measured rates (failed, wrong) per enumerated weight
 
     layer = {(0, -1): no_fault}
     for weight in range(e + 1):
         max_weight = weight
         for (mask, _), prob in layer.items():
             total += prob
-            if (mask >> g) % (1 << g): # wrongly extracted syndrome
+            if (mask >> g) % (1 << g):  # wrongly extracted syndrome
                 wrong += prob
             outcomes[mask % (1 << g)][mask >> (2 * g)] += prob
         failed = sum(sum(classes.values()) - max(classes.values()) for classes in outcomes.values())
 
         history.append([failed, wrong])
-        work = sum(e - 1 - last for _, last in layer) # fault sets extended by the next weight
-        stop = "rule" if _truncate(truncation, rel, history, 1 - total) else "exhausted" if work == 0 else "budget" if work > max_fault_sets else None
+        work = sum(e - 1 - last for _, last in layer)  # fault sets extended by the next weight
+        stop = (
+            "rule"
+            if _truncate(truncation, rel, history, 1 - total)
+            else "exhausted"
+            if work == 0
+            else "budget"
+            if work > max_fault_sets
+            else None
+        )
         if stop:
             break
 
@@ -340,7 +379,9 @@ def run_dem_analysis_se(dem: tuple, truncation: str, rel: float, max_fault_sets:
     result["n_mechanisms"] = e
     result["max_weight"] = max_weight
     result["truncation_tail"] = tail
-    result["stop"] = stop # why the enumeration stopped: truncation rule, all fault sets enumerated, or budget (max_fault_sets)
+    result["stop"] = (
+        stop  # why the enumeration stopped: truncation rule, all fault sets enumerated, or budget (max_fault_sets)
+    )
     result["syndrome_error_rate"] = wrong / total
     result["syndrome_error_rate_lower"] = wrong
     result["syndrome_error_rate_upper"] = wrong + tail
@@ -357,14 +398,14 @@ def run_dem_analysis_se(dem: tuple, truncation: str, rel: float, max_fault_sets:
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_PREPARE_DEM : dict[GadgetType, Callable[[QECCircuit, stim.Circuit], tuple]] = {
+_PREPARE_DEM: dict[GadgetType, Callable[[QECCircuit, stim.Circuit], tuple]] = {
     "StatePrep": prepare_dem_sp,
     "Encoding": prepare_dem_en,
-    "Syndrome": prepare_dem_se
+    "Syndrome": prepare_dem_se,
 }
 
-_RUN_DETECTOR_ERROR_MODEL : dict[GadgetType, Callable[[tuple, str, float, int], dict]] = {
+_RUN_DETECTOR_ERROR_MODEL: dict[GadgetType, Callable[[tuple, str, float, int], dict]] = {
     "StatePrep": run_dem_analysis_sp,
     "Encoding": run_dem_analysis_en,
-    "Syndrome": run_dem_analysis_se
+    "Syndrome": run_dem_analysis_se,
 }

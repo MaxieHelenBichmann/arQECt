@@ -50,7 +50,9 @@ def summarize(platform: list[str], results_dir: Path, max_qubits: int) -> None:
 def compiler_groups(items: list, compiler_of) -> list[tuple[str, int, list]]:
     """Split items by compiler: (compiler, index for its color / marker, items), with QMAP first."""
     compilers = sorted({compiler_of(item) for item in items}, key=lambda compiler: (compiler != "QMAP", compiler))
-    return [(compiler, g, [item for item in items if compiler_of(item) == compiler]) for g, compiler in enumerate(compilers)]
+    return [
+        (compiler, g, [item for item in items if compiler_of(item) == compiler]) for g, compiler in enumerate(compilers)
+    ]
 
 
 def lin_ccc(xs: list[float], ys: list[float]) -> float | None:
@@ -232,7 +234,9 @@ def summarize_distribution(platform: str, config: str, circuits: list[list[dict]
                     elif source == "compiled" and metric in movement:
                         moves[slot] += int(row["count"])
             if not has_anchors:
-                print(f"Skipped {config} / {rows[0]['circuit']} / {compiler}: no anchor rows in the raw file (re-run the runner)")
+                print(
+                    f"Skipped {config} / {rows[0]['circuit']} / {compiler}: no anchor rows in the raw file (re-run the runner)"
+                )
                 continue
 
             circuit_shifts, circuit_missing, circuit_extra = [], 0, 0
@@ -245,7 +249,9 @@ def summarize_distribution(platform: str, config: str, circuits: list[list[dict]
                         circuit_shifts.extend(paired)
                         circuit_extra += unpaired_abstract
                         circuit_missing += unpaired_compiled
-                shift_rows.extend({"compiler": compiler, "circuit": rows[0]["circuit"], "shift": s} for s in circuit_shifts)
+                shift_rows.extend(
+                    {"compiler": compiler, "circuit": rows[0]["circuit"], "shift": s} for s in circuit_shifts
+                )
 
             # Preserve the noise-comparison window: slots before each qubit's last anchor.
             abstract_per_qubit = [[abstract_events[(q, k)] for k in range(anchors[q])] for q in range(num_qubits)]
@@ -312,7 +318,11 @@ def summarize_distribution(platform: str, config: str, circuits: list[list[dict]
     # fieldnames given, since qubit and shift tables may be empty
     tables = [
         ("distribution", list(scores[0]), sorted(scores, key=lambda c: (c["circuit"], c["compiler"]))),
-        ("qubits", ["compiler", "circuit", "num_qubits", "qubit", "timing_shift", "moves_share", "abstract_share"], qubit_rows),
+        (
+            "qubits",
+            ["compiler", "circuit", "num_qubits", "qubit", "timing_shift", "moves_share", "abstract_share"],
+            qubit_rows,
+        ),
     ]
     if platform != "SC":
         tables.append(("timing_shifts", ["compiler", "circuit", "shift"], shift_rows))

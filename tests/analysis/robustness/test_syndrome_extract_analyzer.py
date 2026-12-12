@@ -12,7 +12,9 @@ STABILIZERS_TXT = [stim.PauliString(s) for s in (CODE_DIR / "stabilizers.txt").r
 LOGICALS = [stim.PauliString(s) for s in (CODE_DIR / "logicals.txt").read_text().split()]
 LOGICAL_OPERATORS = [(LOGICALS[0], LOGICALS[1])]
 EXTRACTORS = sorted((CODE_DIR / "syndrome_extraction").glob("*.stim"))
-ALPHA = stim.Circuit.from_file(CODE_DIR / "syndrome_extraction/steane-code--alphasyndrome-schedule-bp-osd-on-the-4-8-8-lattice.stim")
+ALPHA = stim.Circuit.from_file(
+    CODE_DIR / "syndrome_extraction/steane-code--alphasyndrome-schedule-bp-osd-on-the-4-8-8-lattice.stim"
+)
 N = 7  # data qubits 0..6, ancillas 7..12
 DURATIONS: dict[GateKind, float] = {"SN": 1.0, "EN": 2.0, "MS": 5.0, "HW": 3.0}
 MAX_FAULT_SETS = 1_000_000
@@ -21,8 +23,12 @@ MAX_FAULT_SETS = 1_000_000
 def measured_stabilizers(circuit: stim.Circuit) -> list[stim.PauliString]:
     # same extraction as in sandbox.py: propagate each ancilla measurement back to the data qubits
     inverse = stim.Tableau.from_circuit(circuit, ignore_reset=True, ignore_measurement=True).inverse()
-    measured = [inverse.x_output(t.value) if gate.name == "MX" else inverse.z_output(t.value)
-                for gate in circuit if stim.gate_data(gate.name).produces_measurements for t in gate.targets_copy()]
+    measured = [
+        inverse.x_output(t.value) if gate.name == "MX" else inverse.z_output(t.value)
+        for gate in circuit
+        if stim.gate_data(gate.name).produces_measurements
+        for t in gate.targets_copy()
+    ]
     return [p.sign * p[:N] for p in measured]
 
 
@@ -31,7 +37,9 @@ def analyze(circuit: stim.Circuit, noisy_circuit: stim.Circuit | None = None, st
     stabilizers = measured_stabilizers(circuit) if stabilizers is None else stabilizers
     hw = SuperconductingQubitsModel(circuit.num_qubits, DURATIONS, {4: circuit.num_qubits}, {"H", "CX", "M", "R"})
     hw.noisy_circuit = circuit if noisy_circuit is None else noisy_circuit
-    return SyndromeExtractionAnalyzer(hw.noisy_circuit, stabilizers, LOGICAL_OPERATORS, MAX_FAULT_SETS, list(range(len(stabilizers)))).analyze()
+    return SyndromeExtractionAnalyzer(
+        hw.noisy_circuit, stabilizers, LOGICAL_OPERATORS, MAX_FAULT_SETS, list(range(len(stabilizers)))
+    ).analyze()
 
 
 def test_missing_or_mismatching_syndrome_measurements_raise():
@@ -54,7 +62,9 @@ def test_extracted_stabilizers_generate_the_code():
 
 @pytest.mark.parametrize("path", EXTRACTORS, ids=lambda p: p.stem)
 def test_noiseless_extraction_has_no_failures(path: pathlib.Path):
-    assert analyze(stim.Circuit.from_file(path)).items() >= {"syndrome_error_rate": 0.0, "logical_error_rate": 0.0}.items()
+    assert (
+        analyze(stim.Circuit.from_file(path)).items() >= {"syndrome_error_rate": 0.0, "logical_error_rate": 0.0}.items()
+    )
 
 
 def test_mismatching_stabilizer_order_raises():
@@ -105,7 +115,9 @@ def test_measurement_error_is_a_syndrome_error_without_logical_damage():
 @pytest.mark.parametrize("pauli", ["X", "Y", "Z"])
 def test_every_logical_error_is_detected(pauli: str):
     # the Bell pair with the reference checks X_L and Z_L at once, so X_L, Y_L and Z_L all fail
-    result = analyze(ALPHA, ALPHA + stim.Circuit(f"E(0.1) {pauli}0 {pauli}1 {pauli}2 {pauli}3 {pauli}4 {pauli}5 {pauli}6"))
+    result = analyze(
+        ALPHA, ALPHA + stim.Circuit(f"E(0.1) {pauli}0 {pauli}1 {pauli}2 {pauli}3 {pauli}4 {pauli}5 {pauli}6")
+    )
 
     assert result["syndrome_error_rate"] == pytest.approx(0.0)
     assert result["logical_error_rate"] == pytest.approx(0.1)

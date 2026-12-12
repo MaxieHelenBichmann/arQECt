@@ -12,7 +12,9 @@ METRICS = {
     "Encoding": ["logical_error_rate"],
     "Syndrome": ["logical_error_rate", "syndrome_error_rate"],
 }
-RESOLVED = 1e-3 # reference resolved: (upper - lower) / upper at most this --> measured deviations accurate to about this
+RESOLVED = (
+    1e-3  # reference resolved: (upper - lower) / upper at most this --> measured deviations accurate to about this
+)
 
 
 def summarize(results_dir: Path) -> None:
@@ -24,12 +26,23 @@ def summarize(results_dir: Path) -> None:
     summary = []
     for gadget, metrics in METRICS.items():
         for metric in metrics:
-            rows = [r for r in runs if r["gadget"] == gadget and all(r[f"{method}_{metric}"] != "" for method in ["ref", *METHODS])] # LER undefined if no fault set accepted
+            rows = [
+                r
+                for r in runs
+                if r["gadget"] == gadget and all(r[f"{method}_{metric}"] != "" for method in ["ref", *METHODS])
+            ]  # LER undefined if no fault set accepted
             if not rows:
                 continue
             column = lambda key, rs: np.array([float(r[key]) for r in rs])
-            width = lambda method, rs: np.array([(float(r[f"{method}_{metric}_upper"]) - float(r[f"{method}_{metric}_lower"])) / float(r[f"{method}_{metric}_upper"])
-                                                 if float(r[f"{method}_{metric}_upper"]) > 0 else 0.0 for r in rs]) # guaranteed uncertainty, upper = 0: exactly 0
+            width = lambda method, rs: np.array(
+                [
+                    (float(r[f"{method}_{metric}_upper"]) - float(r[f"{method}_{metric}_lower"]))
+                    / float(r[f"{method}_{metric}_upper"])
+                    if float(r[f"{method}_{metric}_upper"]) > 0
+                    else 0.0
+                    for r in rs
+                ]
+            )  # guaranteed uncertainty, upper = 0: exactly 0
             resolved = [r for r, w in zip(rows, width("ref", rows)) if w <= RESOLVED and float(r[f"ref_{metric}"]) > 0]
             reference = column(f"ref_{metric}", resolved)
             rank = lambda a: np.argsort(np.argsort(a))
@@ -42,22 +55,39 @@ def summarize(results_dir: Path) -> None:
             }
             for method in METHODS:
                 estimate = column(f"{method}_{metric}", resolved)
-                ratio = estimate / reference # method / reference
+                ratio = estimate / reference  # method / reference
                 row |= {
-                    f"rel_deviation_{method}": np.median(np.abs(ratio - 1)) if len(resolved) else "", # median |method - reference| / reference
+                    f"rel_deviation_{method}": np.median(np.abs(ratio - 1))
+                    if len(resolved)
+                    else "",  # median |method - reference| / reference
                     f"within_factor_2_{method}": np.mean((ratio >= 0.5) & (ratio <= 2)) if len(resolved) else "",
-                    f"covered_{method}": np.mean((reference >= column(f"{method}_{metric}_lower", resolved) - 1e-12) & (reference <= column(f"{method}_{metric}_upper", resolved) + 1e-12))
-                                         if len(resolved) else "", # reference within the bounds of the method: its guarantee holds, tolerance: float rounding
-                    f"rank_correlation_{method}": np.corrcoef(rank(estimate), rank(reference))[0, 1] if len(resolved) > 1 else "", # Spearman: same ranking of the runs?
-                    f"speedup_{method}": np.median(column("ref_wall_clock_s", resolved) / column(f"{method}_wall_clock_s", resolved)) if len(resolved) else "", # reference time / method time per run
+                    f"covered_{method}": np.mean(
+                        (reference >= column(f"{method}_{metric}_lower", resolved) - 1e-12)
+                        & (reference <= column(f"{method}_{metric}_upper", resolved) + 1e-12)
+                    )
+                    if len(resolved)
+                    else "",  # reference within the bounds of the method: its guarantee holds, tolerance: float rounding
+                    f"rank_correlation_{method}": np.corrcoef(rank(estimate), rank(reference))[0, 1]
+                    if len(resolved) > 1
+                    else "",  # Spearman: same ranking of the runs?
+                    f"speedup_{method}": np.median(
+                        column("ref_wall_clock_s", resolved) / column(f"{method}_wall_clock_s", resolved)
+                    )
+                    if len(resolved)
+                    else "",  # reference time / method time per run
                     f"guaranteed_uncertainty_{method}": np.median(width(method, rows)),
                     f"budget_share_{method}": np.mean([r[f"{method}_stop"] == "budget" for r in rows]),
                     f"max_weight_{method}": np.median(column(f"{method}_max_weight", rows)),
                 }
             summary.append(row)
-            print(f"[{gadget}] {metric}: {len(resolved)} of {len(rows)} runs with resolved reference, median deviation "
-                  + ", ".join(f"{METHODS[m]} {row[f'rel_deviation_{m}']:.1%}" for m in METHODS if row[f"rel_deviation_{m}"] != "")
-                  + "; budget share " + ", ".join(f"{METHODS[m]} {row[f'budget_share_{m}']:.0%}" for m in METHODS))
+            print(
+                f"[{gadget}] {metric}: {len(resolved)} of {len(rows)} runs with resolved reference, median deviation "
+                + ", ".join(
+                    f"{METHODS[m]} {row[f'rel_deviation_{m}']:.1%}" for m in METHODS if row[f"rel_deviation_{m}"] != ""
+                )
+                + "; budget share "
+                + ", ".join(f"{METHODS[m]} {row[f'budget_share_{m}']:.0%}" for m in METHODS)
+            )
 
     if not summary:
         print("No runs, nothing to summarize")

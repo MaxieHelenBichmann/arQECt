@@ -1,4 +1,3 @@
-
 from src.circuits.circuit import GadgetType, QECCircuit
 from collections.abc import Callable
 import stim
@@ -8,26 +7,38 @@ import time
 from benchmarks._common_reference.decoder_preparation import Decoder
 
 
-def _confidence_interval(successes: int, trials: int) -> tuple[float | None, float | None]: # 95% Wilson score CI
+def _confidence_interval(successes: int, trials: int) -> tuple[float | None, float | None]:  # 95% Wilson score CI
     z = 1.96
     if trials:
         center = (successes / trials + z**2 / (2 * trials)) / (1 + z**2 / trials)
-        half = z / (1 + z**2 / trials) * (successes / trials * (1 - successes / trials) / trials + z**2 / (4 * trials**2)) ** 0.5
+        half = (
+            z
+            / (1 + z**2 / trials)
+            * (successes / trials * (1 - successes / trials) / trials + z**2 / (4 * trials**2)) ** 0.5
+        )
         return center - half, center + half
     return None, None
 
-def run_mc_analysis_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, decoder: Decoder, max_shots: int, batch_size: int, max_rel_ci: float) -> dict:
-    result : dict[str, object] = {}
+
+def run_mc_analysis_sp(
+    circuit_data: QECCircuit,
+    noisy_circuit: stim.Circuit,
+    decoder: Decoder,
+    max_shots: int,
+    batch_size: int,
+    max_rel_ci: float,
+) -> dict:
+    result: dict[str, object] = {}
 
     match circuit_data.quantum_state:
         case "0":
-            target_logicals = [z for (_,z) in circuit_data.logical_operators]
+            target_logicals = [z for (_, z) in circuit_data.logical_operators]
         case "+":
-            target_logicals = [x for (x,_) in circuit_data.logical_operators]
+            target_logicals = [x for (x, _) in circuit_data.logical_operators]
         case "1":
-            target_logicals = [-z for (_,z) in circuit_data.logical_operators]
+            target_logicals = [-z for (_, z) in circuit_data.logical_operators]
         case "-":
-            target_logicals = [-x for (x,_) in circuit_data.logical_operators]
+            target_logicals = [-x for (x, _) in circuit_data.logical_operators]
 
     start = time.perf_counter()
 
@@ -58,8 +69,8 @@ def run_mc_analysis_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, de
         num_accepted += len(accepted)
 
         # decode and count logical failures
-        syndromes = accepted[:, existent_measurements:existent_measurements + g]
-        logicals = accepted[:, existent_measurements + g:]
+        syndromes = accepted[:, existent_measurements : existent_measurements + g]
+        logicals = accepted[:, existent_measurements + g :]
 
         for syndrome, measurements in zip(syndromes, logicals, strict=True):
             correction = decoder.decode(syndrome)
@@ -81,21 +92,32 @@ def run_mc_analysis_sp(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, de
     result["rejection_rate_ci_lower"], result["rejection_rate_ci_upper"] = _confidence_interval(rejected, shots)
 
     result["logical_error_rate"] = failures / num_accepted if num_accepted else None
-    result["logical_error_rate_ci_lower"], result["logical_error_rate_ci_upper"] = _confidence_interval(failures, num_accepted)
-    
+    result["logical_error_rate_ci_lower"], result["logical_error_rate_ci_upper"] = _confidence_interval(
+        failures, num_accepted
+    )
+
     t = time.perf_counter() - start
     result["wall_clock_s"] = t
 
     return result
 
 
-def run_mc_analysis_en(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, decoder: Decoder, max_shots: int, batch_size: int, max_rel_ci: float) -> dict:
-    result : dict[str, object] = {}
+def run_mc_analysis_en(
+    circuit_data: QECCircuit,
+    noisy_circuit: stim.Circuit,
+    decoder: Decoder,
+    max_shots: int,
+    batch_size: int,
+    max_rel_ci: float,
+) -> dict:
+    result: dict[str, object] = {}
 
     start = time.perf_counter()
-    
+
     # entangle each input qubit with a noiseless reference qubit (Bell pair)
-    reference = max(len(circuit_data.stabilizers[0]), noisy_circuit.num_qubits) # first reference qubit index, after all circuit qubits
+    reference = max(
+        len(circuit_data.stabilizers[0]), noisy_circuit.num_qubits
+    )  # first reference qubit index, after all circuit qubits
 
     experiment = stim.Circuit()
     for i, q in enumerate(circuit_data.logical_qubits):
@@ -110,7 +132,10 @@ def run_mc_analysis_en(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, de
     correlators = []
     for i, (x, z) in enumerate(circuit_data.logical_operators):
         targets += [x, z]
-        correlators += [x * stim.PauliString("_" * (reference + i) + "X"), z * stim.PauliString("_" * (reference + i) + "Z")]
+        correlators += [
+            x * stim.PauliString("_" * (reference + i) + "X"),
+            z * stim.PauliString("_" * (reference + i) + "Z"),
+        ]
 
     for observable in [*circuit_data.stabilizers, *correlators]:
         experiment.append("MPP", list(stim.target_combined_paulis(observable)))
@@ -126,16 +151,14 @@ def run_mc_analysis_en(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, de
         shots += batch
 
         # decode and count logical failures
-        syndromes = samples[:, existent_measurements:existent_measurements + g]
-        logicals = samples[:, existent_measurements + g:]
+        syndromes = samples[:, existent_measurements : existent_measurements + g]
+        logicals = samples[:, existent_measurements + g :]
 
         for syndrome, measurements in zip(syndromes, logicals, strict=True):
             correction = decoder.decode(syndrome)
 
             # recovery action -> logical error?
-            corrected = [
-                bool(m) ^ (not correction.commutes(op)) for m, op in zip(measurements, targets, strict=True)
-            ]
+            corrected = [bool(m) ^ (not correction.commutes(op)) for m, op in zip(measurements, targets, strict=True)]
             failures += int(any(corrected))
 
         lower, upper = _confidence_interval(failures, shots)
@@ -151,18 +174,31 @@ def run_mc_analysis_en(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, de
 
     return result
 
-def run_mc_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, decoder: Decoder, max_shots: int, batch_size: int, max_rel_ci: float) -> dict:
-    result : dict[str, object] = {}
+
+def run_mc_analysis_se(
+    circuit_data: QECCircuit,
+    noisy_circuit: stim.Circuit,
+    decoder: Decoder,
+    max_shots: int,
+    batch_size: int,
+    max_rel_ci: float,
+) -> dict:
+    result: dict[str, object] = {}
 
     start = time.perf_counter()
-    
-    reference = max(len(circuit_data.stabilizers[0]), noisy_circuit.num_qubits) # first reference qubit index, after all circuit qubits
+
+    reference = max(
+        len(circuit_data.stabilizers[0]), noisy_circuit.num_qubits
+    )  # first reference qubit index, after all circuit qubits
 
     targets = []
     correlators = []
     for i, (x, z) in enumerate(circuit_data.logical_operators):
         targets += [x, z]
-        correlators += [x * stim.PauliString("_" * (reference + i) + "X"), z * stim.PauliString("_" * (reference + i) + "Z")]
+        correlators += [
+            x * stim.PauliString("_" * (reference + i) + "X"),
+            z * stim.PauliString("_" * (reference + i) + "Z"),
+        ]
 
     observables = [*circuit_data.stabilizers, *correlators]
 
@@ -203,9 +239,7 @@ def run_mc_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, de
             correction = decoder.decode(syndrome)
 
             # recovery action -> logical error?
-            corrected = [
-                bool(m) ^ (not correction.commutes(op)) for m, op in zip(measurements, targets, strict=True)
-            ]
+            corrected = [bool(m) ^ (not correction.commutes(op)) for m, op in zip(measurements, targets, strict=True)]
             failures += int(any(corrected))
 
         lower, upper = _confidence_interval(failures, shots)
@@ -214,7 +248,7 @@ def run_mc_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, de
 
     result["shots"] = shots
     result["syndrome_error_rate"] = wrong / shots
-    result["syndrome_error_rate_ci_lower"],result["syndrome_error_rate_ci_upper"] = _confidence_interval(wrong, shots)
+    result["syndrome_error_rate_ci_lower"], result["syndrome_error_rate_ci_upper"] = _confidence_interval(wrong, shots)
 
     result["logical_error_rate"] = failures / shots
     result["logical_error_rate_ci_lower"], result["logical_error_rate_ci_upper"] = _confidence_interval(failures, shots)
@@ -228,8 +262,8 @@ def run_mc_analysis_se(circuit_data: QECCircuit, noisy_circuit: stim.Circuit, de
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-_RUN_MONTE_CARLO : dict[GadgetType, Callable[[QECCircuit, stim.Circuit, Decoder, int, int, float], dict]] = {
+_RUN_MONTE_CARLO: dict[GadgetType, Callable[[QECCircuit, stim.Circuit, Decoder, int, int, float], dict]] = {
     "StatePrep": run_mc_analysis_sp,
     "Encoding": run_mc_analysis_en,
-    "Syndrome": run_mc_analysis_se
+    "Syndrome": run_mc_analysis_se,
 }

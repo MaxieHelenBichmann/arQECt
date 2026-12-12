@@ -1,4 +1,4 @@
-"""Representation of a quantum circuit focusing on the gates regarding each qubit over time. 
+"""Representation of a quantum circuit focusing on the gates regarding each qubit over time.
 
 This representation is useful for analyzing the transformation acting on each individual qubit over time, and is not fit for capturing their concrete interactions or dependency structure.
 
@@ -12,13 +12,16 @@ from collections import defaultdict
 
 from src.models.common import GateKind
 
+
 @dataclass(frozen=True, slots=True)
 class TimelineGate:
     kind: GateKind
-    partner: int | None = None  
+    partner: int | None = None
+
 
 _SN = TimelineGate("SN")
 _MS = TimelineGate("MS")
+
 
 class QubitTimelines(GateProcessor):
     """A class to store the timelines of qubits in a circuit."""
@@ -47,7 +50,9 @@ class QubitTimelines(GateProcessor):
         return f"QubitTimelines(nr_qubits={len(self.timelines)})"
 
     def __str__(self) -> str:
-        lines = [f"QubitTimelines for {len(self.timelines)} qubits (SN: single-qubit/reset, MS: measurement, EN(partner): entangling):"]
+        lines = [
+            f"QubitTimelines for {len(self.timelines)} qubits (SN: single-qubit/reset, MS: measurement, EN(partner): entangling):"
+        ]
         for qubit in sorted(self.timelines):
             entries = " ".join(e.kind if e.partner is None else f"{e.kind}({e.partner})" for e in self.timelines[qubit])
             lines.append(f"  {qubit:>3}: {entries}")

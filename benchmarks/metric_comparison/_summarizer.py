@@ -18,8 +18,8 @@ from scipy.stats import rankdata
 
 # targets: raw (aggregated, unnormalized) values associated with runtime cost of a compiled circuit
 TARGETS = {
-    "routing": {"TI": ["shuttles"], "NA": ["transports"], "SC": ["swaps"]}, # qubit movements
-    "schedule": {"TI": ["schedule_length"], "NA": ["schedule_length"], "SC": ["schedule_length"]}, # schedule length
+    "routing": {"TI": ["shuttles"], "NA": ["transports"], "SC": ["swaps"]},  # qubit movements
+    "schedule": {"TI": ["schedule_length"], "NA": ["schedule_length"], "SC": ["schedule_length"]},  # schedule length
     "idle": {"TI": ["idle_time"], "NA": ["idle_time"], "SC": ["idle_time"]},  # idle times
 }
 # derived target "stretch" (how far the compiled schedule stretches beyond the dependency-only optimum: schedule length / critical path depth)
@@ -74,13 +74,20 @@ def summarize(results_dir: Path) -> None:
     """Per config / compiler and per platform / compiler (configs with equal weight): C, P, decisiveness and regret of every metric,
     read from the raw results."""
     warnings.simplefilter("ignore", RuntimeWarning)  # empty bootstrap replicates are expected
-    strata = defaultdict(dict)  # (platform, config, compiler) -> circuit -> {group, family, structural metrics, compiled values, targets}
+    strata = defaultdict(
+        dict
+    )  # (platform, config, compiler) -> circuit -> {group, family, structural metrics, compiled values, targets}
     for file in sorted((results_dir / "raw").glob("*/*.csv")):
         with file.open(newline="") as f:
             rows = list(csv.DictReader(f))
         platform = rows[0]["platform"]
-        circuit = {"group": rows[0]["group"], "family": rows[0]["group"].split("/")[0], "num_qubits": int(rows[0]["num_qubits"]),
-                   "N_2q": int(rows[0]["N_2q"]), **{row["metric"]: None if row["value"] == "" else float(row["value"]) for row in rows}}
+        circuit = {
+            "group": rows[0]["group"],
+            "family": rows[0]["group"].split("/")[0],
+            "num_qubits": int(rows[0]["num_qubits"]),
+            "N_2q": int(rows[0]["N_2q"]),
+            **{row["metric"]: None if row["value"] == "" else float(row["value"]) for row in rows},
+        }
         for target, values in TARGETS.items():
             if platform in values and all(value in circuit for value in values[platform]):
                 circuit[target] = sum(circuit[value] for value in values[platform])
@@ -90,13 +97,22 @@ def summarize(results_dir: Path) -> None:
 
     families = sorted({c["family"] for circuits in strata.values() for c in circuits.values()})
     rng = np.random.default_rng(0)
-    multiplicity = dict(zip(families, rng.multinomial(len(families), np.full(len(families), 1 / len(families)), size=1000).T))
+    multiplicity = dict(
+        zip(families, rng.multinomial(len(families), np.full(len(families), 1 / len(families)), size=1000).T)
+    )
 
     summary = []
     for (platform, config, compiler), circuits in sorted(strata.items()):
         for hypotheses in HYPOTHESES.values():
             for metric, (direction, target) in hypotheses.items():
-                base = {"scope": "config", "platform": platform, "config": config, "compiler": compiler, "metric": metric, "direction": direction}
+                base = {
+                    "scope": "config",
+                    "platform": platform,
+                    "config": config,
+                    "compiler": compiler,
+                    "metric": metric,
+                    "direction": direction,
+                }
                 if all(c.get(target) is None for c in circuits.values()):
                     summary.append({**base, "status": f"{target} n/a"})
                     continue
@@ -110,19 +126,33 @@ def summarize(results_dir: Path) -> None:
     for row in summary:
         grouped[(row["platform"], row["compiler"], row["metric"], row.get("design"))].append(row)
     for rows in grouped.values():
-        defined = [r for r in rows if r["status"] in ("defined", "ties")]  # configs on which the metric ties on all pairs count with C = 0.5
+        defined = [
+            r for r in rows if r["status"] in ("defined", "ties")
+        ]  # configs on which the metric ties on all pairs count with C = 0.5
         platform_row = {k: rows[0].get(k) for k in ("platform", "compiler", "metric", "direction", "design", "target")}
         if not any(r["status"] == "defined" for r in defined):
             summary.append({**platform_row, "scope": "platform", "config": "ALL", "status": rows[0]["status"]})
             continue
         replicates = {k: np.nanmean([r[f"_{k}"] for r in defined if f"_{k}" in r], axis=0) for k in ("C", "P")}
         n_families = max(r["n_families"] for r in defined)
-        summary.append({**platform_row, "scope": "platform", "config": "ALL", "status": "defined",
-                        **{k: np.nanmean([r.get(k, np.nan) for r in defined]) for k in ("C", "P", "decisiveness", "regret_rel", "regret_rel_N_2q", "regret_rel_random")},
-                        **{f"{k}_lo": np.nanpercentile(v, 2.5) for k, v in replicates.items()},
-                        **{f"{k}_hi": np.nanpercentile(v, 97.5) for k, v in replicates.items()},
-                        "n_pairs": sum(r["n_pairs"] for r in defined), "n_families": n_families, "sparse": n_families < 3,
-                        "n_configs": len(defined)})
+        summary.append(
+            {
+                **platform_row,
+                "scope": "platform",
+                "config": "ALL",
+                "status": "defined",
+                **{
+                    k: np.nanmean([r.get(k, np.nan) for r in defined])
+                    for k in ("C", "P", "decisiveness", "regret_rel", "regret_rel_N_2q", "regret_rel_random")
+                },
+                **{f"{k}_lo": np.nanpercentile(v, 2.5) for k, v in replicates.items()},
+                **{f"{k}_hi": np.nanpercentile(v, 97.5) for k, v in replicates.items()},
+                "n_pairs": sum(r["n_pairs"] for r in defined),
+                "n_families": n_families,
+                "sparse": n_families < 3,
+                "n_configs": len(defined),
+            }
+        )
     for row in summary:
         row.pop("_C", None)
         row.pop("_P", None)
@@ -132,7 +162,10 @@ def summarize(results_dir: Path) -> None:
 def evaluate(circuits: dict, metric: str, direction: int, target: str, design: str, multiplicity: dict) -> dict:
     """Concordance C, proportionality P (both with family-bootstrap CI), decisiveness and relative regret of one metric on one pair set."""
     names = [n for n, c in circuits.items() if c[metric] is not None and c.get(target) is not None]
-    if metric in ("average_interaction_reuse_distance", "capacity_constrained_reuse"):  # 0 means "no partner reuse", not the best value
+    if metric in (
+        "average_interaction_reuse_distance",
+        "capacity_constrained_reuse",
+    ):  # 0 means "no partner reuse", not the best value
         names = [n for n in names if circuits[n]["average_interaction_reuse_distance"] > 0]
     group = np.array([circuits[n]["group"] for n in names])
     family = np.array([circuits[n]["family"] for n in names])
@@ -143,7 +176,9 @@ def evaluate(circuits: dict, metric: str, direction: int, target: str, design: s
         keep = group[left] == group[right]
     else:
         q, n2q = np.array([circuits[n]["num_qubits"] for n in names]), np.array([circuits[n]["N_2q"] for n in names])
-        keep = (q[left] == q[right]) & (np.maximum(n2q[left], n2q[right]) <= 1.25 * np.minimum(n2q[left], n2q[right]))  # equal qubits, 2q gates within 1.25x
+        keep = (q[left] == q[right]) & (
+            np.maximum(n2q[left], n2q[right]) <= 1.25 * np.minimum(n2q[left], n2q[right])
+        )  # equal qubits, 2q gates within 1.25x
     left, right = left[keep], right[keep]
     if len(left) == 0:
         return {"status": "no pairs"}
@@ -168,13 +203,33 @@ def evaluate(circuits: dict, metric: str, direction: int, target: str, design: s
     score = np.where(untied, np.where(target_tied, 0.5, y_worse > y_better), 0.5)  # metric ties: random guess
     C = (W @ score) / W.sum(axis=1)
     families_untied = len(set(family[left[untied]]) | set(family[right[untied]]))
-    row = {"status": "defined" if untied.any() else "ties", "C": C[0], "C_lo": np.nanpercentile(C[1:], 2.5), "C_hi": np.nanpercentile(C[1:], 97.5),
-           "decisiveness": w @ untied / w.sum(), "target_tie_share": w @ (untied & target_tied) / (w @ untied),
-           "regret_rel": np.average(regret(s, y, left, right), weights=w),
-           "regret_rel_N_2q": np.average(regret(np.array([circuits[n]["N_2q"] for n in names]), y, left, right), weights=w),
-           "regret_rel_random": np.average(np.divide(np.abs(y[left] - y[right]) / 2, np.maximum(y[left], y[right]), out=np.zeros(len(left)), where=np.maximum(y[left], y[right]) > 0), weights=w),
-           "n_circuits": len(set(left) | set(right)), "n_pairs": len(left), "n_untied_pairs": int(untied.sum()), "n_families": families_untied,
-           "sparse": families_untied < 3, "_C": C[1:]}
+    row = {
+        "status": "defined" if untied.any() else "ties",
+        "C": C[0],
+        "C_lo": np.nanpercentile(C[1:], 2.5),
+        "C_hi": np.nanpercentile(C[1:], 97.5),
+        "decisiveness": w @ untied / w.sum(),
+        "target_tie_share": w @ (untied & target_tied) / (w @ untied),
+        "regret_rel": np.average(regret(s, y, left, right), weights=w),
+        "regret_rel_N_2q": np.average(
+            regret(np.array([circuits[n]["N_2q"] for n in names]), y, left, right), weights=w
+        ),
+        "regret_rel_random": np.average(
+            np.divide(
+                np.abs(y[left] - y[right]) / 2,
+                np.maximum(y[left], y[right]),
+                out=np.zeros(len(left)),
+                where=np.maximum(y[left], y[right]) > 0,
+            ),
+            weights=w,
+        ),
+        "n_circuits": len(set(left) | set(right)),
+        "n_pairs": len(left),
+        "n_untied_pairs": int(untied.sum()),
+        "n_families": families_untied,
+        "sparse": families_untied < 3,
+        "_C": C[1:],
+    }
     if not untied.any():
         return row
 
@@ -182,10 +237,12 @@ def evaluate(circuits: dict, metric: str, direction: int, target: str, design: s
     # relative cost difference d_y of the untied pairs (same weights and bootstrap replicates as C)
     percentile = rankdata(s) / len(s)
     g = rankdata(np.abs(percentile[left] - percentile[right])[untied])
-    d = rankdata(np.divide(y_worse - y_better, y_worse + y_better, out=np.zeros(len(left)), where=y_worse + y_better > 0)[untied])
+    d = rankdata(
+        np.divide(y_worse - y_better, y_worse + y_better, out=np.zeros(len(left)), where=y_worse + y_better > 0)[untied]
+    )
     V = W[:, untied] / W[:, untied].sum(axis=1, keepdims=True)
     covariance = V @ (g * d) - (V @ g) * (V @ d)
-    P = covariance / np.sqrt((V @ g ** 2 - (V @ g) ** 2) * (V @ d ** 2 - (V @ d) ** 2))
+    P = covariance / np.sqrt((V @ g**2 - (V @ g) ** 2) * (V @ d**2 - (V @ d) ** 2))
     row.update({"P": P[0], "P_lo": np.nanpercentile(P[1:], 2.5), "P_hi": np.nanpercentile(P[1:], 97.5), "_P": P[1:]})
     return row
 
@@ -193,7 +250,9 @@ def evaluate(circuits: dict, metric: str, direction: int, target: str, design: s
 def regret(s: np.ndarray, y: np.ndarray, left: np.ndarray, right: np.ndarray) -> np.ndarray:
     """Relative regret of choosing the circuit with the smaller oriented score (expected cost of a random choice on ties)."""
     low, high = np.minimum(y[left], y[right]), np.maximum(y[left], y[right])
-    selected = np.where(np.isclose(s[left], s[right]), (y[left] + y[right]) / 2, np.where(s[left] < s[right], y[left], y[right]))
+    selected = np.where(
+        np.isclose(s[left], s[right]), (y[left] + y[right]) / 2, np.where(s[left] < s[right], y[left], y[right])
+    )
     return np.divide(selected - low, high, out=np.zeros(len(left)), where=high > 0)
 
 
