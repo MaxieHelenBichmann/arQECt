@@ -74,16 +74,20 @@ def make_pauli_error_channel(input: tuple[float, ...], qubit: int) -> ErrorChann
 def make_amplitude_damping_channel(input: tuple[float, ...], _: int) -> ErrorChannel:
     gamma = input[0]
     return ErrorChannel(
-        "PAULI_CHANNEL_1", [gamma / 4.0, gamma / 4.0, (1 - math.sqrt(1 - gamma)) / 2.0 - gamma / 4.0]
-    )  # TODO: verify
+        "PAULI_CHANNEL_1", [gamma / 4.0, gamma / 4.0, (1 - math.sqrt(1 - gamma))**2 / 4.0]
+    )
 
 
 def make_loss_channel(input: tuple[float, ...], _: int) -> ErrorChannel:
-    raise NotImplementedError  # TODO: find out how to Pauli twirl loss channel
+    """input[0] is the probability p of an atom/ion loss occurring"""
+    p = input[0]
+    return ErrorChannel("DEPOLARIZE1", [0.75*p])
 
 
 def make_leakage_channel(input: tuple[float, ...], _: int) -> ErrorChannel:
-    raise NotImplementedError  # TODO: find out how to Pauli twirl leakage channel
+    """input[0] is the probability p of leakage occurring"""
+    p = input[0]
+    return ErrorChannel("DEPOLARIZE1", [0.75*p])
 
 
 def make_classical_error_channel(input: tuple[float, ...], _: int) -> ErrorChannel:
@@ -97,7 +101,7 @@ def make_thermal_relaxation_idle_channel(input: tuple[float, ...]) -> Callable[[
     def idle_error_channel(t: float) -> ErrorChannel:
         p_relax = 1 - math.exp(-t / t1)
         p_dephase = 1 - math.exp(-t / t2)
-        return ErrorChannel("PAULI_CHANNEL_1", [p_relax / 4.0, p_relax / 4.0, p_dephase / 2.0 - p_relax / 4.0]) # TODO: verify
+        return ErrorChannel("PAULI_CHANNEL_1", [p_relax / 4.0, p_relax / 4.0, p_dephase / 2.0 - p_relax / 4.0])
 
     return idle_error_channel
 
