@@ -16,7 +16,7 @@ from benchmarks._common_reference.abstract_execution import _RUN_ABSTRACTION
 METHODS = {"tail": "tail", "lead1": "lead+1", "lead2": "lead+2", "conv": "conv"}
 
 
-def collect(gadgets: list[GadgetType], config_names: list[str] | None, circuit_dir: Path, config_dir: Path, results_dir: Path, max_qubits: int, max_mechanisms: int, rel_ref: float, rel_tail: float, rel_conv: float, max_fault_sets: int) -> None:
+def collect(gadgets: list[GadgetType], circuit_dir: Path, config_dir: Path, results_dir: Path, max_qubits: int, rel_ref: float, rel_tail: float, rel_conv: float, max_fault_sets: int) -> None:
     # collect different circuits (with their task group folder)
     circuits : dict[GadgetType, dict[str, tuple[Path, stim.Circuit]]] = {"StatePrep": {}, "Encoding": {}, "Syndrome": {}}
     for circuit_file in sorted(circuit_dir.glob("*/*/*.stim")):
@@ -40,8 +40,6 @@ def collect(gadgets: list[GadgetType], config_names: list[str] | None, circuit_d
     # collect different hardware configs
     configs = []
     for config_file in sorted(config_dir.glob("*.yaml")):
-        if config_names and config_file.stem not in config_names:
-            continue
         with open(config_file) as f:
             config = yaml.safe_load(f)
         configs.append(config)
@@ -65,9 +63,6 @@ def collect(gadgets: list[GadgetType], config_names: list[str] | None, circuit_d
                 # the detector error model only depends on the noisy circuit: built once, enumerated by all truncation methods
                 print(f"[{gadget}] Building detector error model of noisy {circuit_name} on {config['name']}...")
                 dem = _PREPARE_DEM[gadget](circuit_data=qec_circuit, noisy_circuit=noisy_circuit)
-                if len(dem[0]) > max_mechanisms:
-                    print(f"[{gadget}] Skipping {circuit_name} on {config['name']}: {len(dem[0])} error mechanisms > {max_mechanisms}")
-                    continue
 
                 print(f"[{gadget}] Running reference detector error model analysis of noisy {circuit_name} on {config['name']}...")
                 metrics = {"ref": _RUN_DETECTOR_ERROR_MODEL[gadget](dem, "tail", rel_ref, max_fault_sets)} # stops once certified precise (tail rule with a tiny threshold), else at the budget

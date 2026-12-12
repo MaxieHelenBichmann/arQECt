@@ -1,11 +1,4 @@
-"""Summarize the truncation methods of the DEM fault enumeration per gadget and metric.
-
-Every enumeration (reference included) returns an estimate and certified bounds [lower, upper] around the true (fully enumerated) value.
-   - actual deviation |method / reference - 1|: only meaningful if the reference is resolved (its bounds narrower than RESOLVED of its value),
-     its precision limits the measured deviation --> runs with a resolved reference only (accuracy and speedup)
-   - guaranteed uncertainty (upper - lower) / upper: what the method itself certifies, 100 % = nothing certified --> every run, no reference needed
-   - budget share: runs in which the method stopped at the budget (max_fault_sets) instead of its own truncation rule --> every run
-"""
+"""Summarize the truncation methods of the DEM fault enumeration per gadget and metric."""
 
 import csv
 from pathlib import Path

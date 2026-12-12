@@ -35,7 +35,6 @@ LINTHRESH = 1e-4 # [%], values below are drawn linearly (exact agreement at 0)
 LABELS = {
     "StatePrep": "State preparation", "Encoding": "Encoding", "Syndrome": "Syndrome extraction",
     "logical_error_rate": "logical error rate", "rejection_rate": "rejection rate", "syndrome_error_rate": "syndrome error rate",
-    "tail": "tail", "lead1": "lead+1", "lead2": "lead+2", "conv": "conv", "ref": "reference",
 }
 
 
@@ -92,7 +91,7 @@ def visualize(results_dir: Path) -> None:
         else:
             lines = {"ratios": f"{'—':>9}{'—':>6}{'—':>6}{'—':>8}{'—':>7}{'—':>6}" + guaranteed, "tradeoff": f"{'—':>8}{'—':>8}{'—':>9}{'—':>7}{'—':>7}", "distance": f"{'—':>9}{'—':>7}" + guaranteed}
         for name, line in lines.items():
-            infos[name].append((f"{LABELS[method]:<7}" + line, METHOD_COLORS[method]))
+            infos[name].append((f"{METHODS[method]:<7}" + line, METHOD_COLORS[method]))
     resolved_note = f"resolved reference: its bounds narrower than {RESOLVED:.1%} of its value (deviations accurate to about that)\n"
     notes = {
         "ratios": resolved_note + "deviation |r_trunc / r_ref − 1| (every resolved run and metric): median, exact: share = 0,\n"
@@ -153,7 +152,7 @@ def visualize(results_dir: Path) -> None:
                                          medianprops=dict(color=TEXT, linewidth=1.2), whiskerprops=dict(color=MUTED), capprops=dict(color=MUTED),
                                          flierprops=dict(marker=".", markersize=3, markerfacecolor=METHOD_COLORS[method], markeredgecolor="none", alpha=0.6))
                         box["boxes"][0].set(facecolor=METHOD_COLORS[method], alpha=alpha, edgecolor=SURFACE, hatch=hatch)
-                ax.set_xticks(range(len(METHODS)), [LABELS[m] for m in METHODS])
+                ax.set_xticks(range(len(METHODS)), [METHODS[m] for m in METHODS])
                 ax.set_ylabel("accuracy: deviation / guaranteed uncertainty [%]")
             else:
                 ax.axhline(0, color=REFERENCE, linewidth=2, zorder=1)
@@ -196,7 +195,7 @@ def visualize(results_dir: Path) -> None:
         legend_ax = axes[LEGEND]
         legend_ax.set_visible(True)
         legend_ax.axis("off")
-        legend_ax.legend(handles=[Patch(facecolor=METHOD_COLORS[m], label=LABELS[m]) for m in METHODS] + extra_handles,
+        legend_ax.legend(handles=[Patch(facecolor=METHOD_COLORS[m], label=METHODS[m]) for m in METHODS] + extra_handles,
                          loc="upper center", ncol=2, frameon=False, fontsize=9, labelcolor=TEXT_SECONDARY)
         table = VPacker(children=[TextArea(line, textprops=dict(color=color, fontsize=7.5, family="monospace", fontweight="bold" if color == TEXT else "normal"))
                                   for line, color in infos[name]], sep=3, pad=0, align="left")
