@@ -185,10 +185,8 @@ class StatePreparationCircuitAnalyzer(MetricExtractor):
         result["rejection_rate"] = (total - accepted) / total
         result["rejection_rate_lower"] = total - accepted
         result["rejection_rate_upper"] = total - accepted + tail
-        result["logical_error_rate"] = failed / accepted if accepted else None
-        result["logical_error_rate_lower"] = failed / (accepted + tail) if accepted + tail else None
-        result["logical_error_rate_upper"] = (
-            (failed + tail) / (accepted + tail) if accepted + tail else None
-        )  # only under assumption of ideal decoder
+        result["logical_error_rate"] = failed / accepted
+        result["logical_error_rate_lower"] = failed / (accepted + tail)
+        result["logical_error_rate_upper"] = (failed + tail) / (accepted + tail)  # only under assumption of ideal decoder
 
         return result
