@@ -6,8 +6,6 @@ but is not fit for capturing the overall connectivity or focusing on one specifi
 It is a gate-centered representation, where each gate is a node in the graph, and directed edges represent the immediate dependencies between gates.
 """
 
-# TODO: optimize DAG representation, potentially storing in layers
-
 from src.analysis.processor import GateProcessor
 import stim
 from dataclasses import dataclass, field

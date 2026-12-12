@@ -21,9 +21,6 @@ import math
 import numpy as np
 from typing import Literal
 
-# TODO: have more sophisticated implementation of error channels, especially considering 2-qubit error channels
-# TODO: check for invalid inputs 
-
 ErrorType = Literal[
     "BitFlip", "BitPhaseFlip", "PhaseFlip", "None", "Depolarize", "Pauli", "AmplitudeDamping", "Leakage", "Loss", "Measurement"
 ]

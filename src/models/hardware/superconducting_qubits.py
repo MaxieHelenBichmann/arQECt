@@ -10,10 +10,8 @@ An initial optimal layout of the qubits is assumed, so that populating the neigh
 Different hardware-architectures can be modeled by varying the available qubit degrees and their distribution. Concrete topology constrains, thus connections between the neighborhoods, are however not modelled.
 """
 
-# TODO: this only models immediate neighborhood, and no steps beyond that; as this doesn't model the actual topology we dont have a concrete layout, the focus og SC qubit evaluation lies on the weighted interaction graph and its metrics, not this abstract execution here
-# TODO: T1 and T2 need to be in the same unit ("gate duration")
-# TODO: potentially replace this implementation with a interaction graph based one and a greedy static layout
-    
+# ATTENTION: T1 and T2 need to be in the same unit ("gate duration")
+ 
 import random
 from collections import defaultdict
 from src.analysis.processor import GateProcessor

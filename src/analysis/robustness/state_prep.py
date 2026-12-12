@@ -26,7 +26,7 @@ are measured as observables, the stabilizer syndrome is decoded and the recovery
 the noisily prepared and error-corrected state actually corresponds to the right logical state.
 """
 
-# TODO: QECirc circuits dont have correction part of their downloadable det-ft-state-prep circuits 
+# ATTENTION: QECirc circuits dont have correction part of their downloadable det-ft-state-prep circuits 
 # (it requires "classical" branches that, when implemented as a larger circuits with more controlled operations, arent really realistic and add more gates and noise than they really would - so they might be slightly pessimistic...
 # also, those classically controlled operations rely on classical AND logic, which stim doesnt support)
 # so for now I decided to interpret those circuits as their verification-variant, aka as adapting protocol B as well (not perfect but it is how it is)
