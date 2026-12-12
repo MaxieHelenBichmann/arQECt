@@ -9,6 +9,7 @@ from collections.abc import Callable
 from typing import Any
 
 MIN_RATE = 1e-15  # floor for probabilities that are 0
+K_FAULT_DISTANCE = 1.0  # orders of magnitude credited per fault needed for a failure (fault distance)
 
 
 def _cost_efficiency(metrics: dict[str, Any], nr_qubits: int) -> float:  # assume all qubits interact, >0 2q-gates
@@ -29,18 +30,22 @@ def _cost_sp(metrics: dict[str, Any]) -> float:
             metrics["logical_error_rate"] if metrics["logical_error_rate"] > 0 else metrics["logical_error_rate_upper"]
         )
     rr = metrics["rejection_rate"]
-    return math.log10(max(ler, MIN_RATE)) - math.log10(max(1 - rr, MIN_RATE))
+    return (
+        math.log10(max(ler, MIN_RATE))
+        - math.log10(max(1 - rr, MIN_RATE))
+        - K_FAULT_DISTANCE * metrics["fault_distance"]
+    )
 
 
 def _cost_en(metrics: dict[str, Any]) -> float:
     ler = metrics["logical_error_rate"] if metrics["logical_error_rate"] > 0 else metrics["logical_error_rate_upper"]
-    return math.log10(max(ler, MIN_RATE))
+    return math.log10(max(ler, MIN_RATE)) - K_FAULT_DISTANCE * metrics["fault_distance"]
 
 
 def _cost_se(metrics: dict[str, Any]) -> float:
     ler = metrics["logical_error_rate"] if metrics["logical_error_rate"] > 0 else metrics["logical_error_rate_upper"]
     ser = metrics["syndrome_error_rate"] if metrics["syndrome_error_rate"] > 0 else metrics["syndrome_error_rate_upper"]
-    return math.log10(max(1 - (1 - ler) * (1 - ser), MIN_RATE))
+    return math.log10(max(1 - (1 - ler) * (1 - ser), MIN_RATE)) - K_FAULT_DISTANCE * metrics["fault_distance"]
 
 
 _ROBUSTNESS_EVALUATION: dict[GadgetType, Callable[[dict], float]] = {

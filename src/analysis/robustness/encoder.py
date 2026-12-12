@@ -154,6 +154,7 @@ class EncoderCircuitAnalyzer(MetricExtractor):
 
         result["n_mechanisms"] = len(error_mechanisms)
         result["max_weight"] = max_weight
+        result["fault_distance"] = lead if lead is not None else max_weight + 1  # no failure found: at least one beyond max_weight
         result["truncation_tail"] = tail
         result["logical_error_rate"] = failed / total
         result["logical_error_rate_lower"] = failed
