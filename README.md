@@ -66,6 +66,39 @@ I also added several benchmarks, that empirically validate aspects of this frame
 - a comparison of different methods to truncate the fault enumeration within the SAA (*Truncation Comparison*)
 - the validity of my framework End-to-End (*End to End*)
 
+# Repository Structure
+
+The repository is structured as a minimal local benchmark application.
+
+```text
+src/
+  models/                       # base QECC classes from MQT-QECC
+    hardware/                   # abstract hardware models with execution behavior
+    noise/                      # noise model mapping of channels to circuit locations
+  circuits/                     # definition of a QEC Circuit (stim circuit + meta-data)
+  structure/                    # definition of different static circuit representations
+  analysis/
+    efficiency/                 # static efficiency analysis of the circuit representations
+    robustness/                 # dynamic robustness analysis of the noisy circuit
+  evaluation/                   # cost functions
+
+tests/                       
+
+benchmarks/                     # validity benchmarks
+  ae_accuracy/
+  saa_accuracy/
+  metric_comparison/
+  truncation_comparison/
+  end_to_end/
+
+data/                           # benchmark circuits, hardware configurations
+
+results/                        # benchmark outputs (CSV, plots); ignored by git
+
+docs/                       
+
+```
+
 # Usage
 
 In the following there is an example usage of the framework for different example circuits for the Steane code and different hardware configurations which are found in the [data directory](data/). I will probably make short CLI script available in the future. The following example scripts need to be run from the repository root.
