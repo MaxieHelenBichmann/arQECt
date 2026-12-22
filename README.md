@@ -47,6 +47,8 @@ Above there is a sketch of the data flow inside the framework. In other words, h
 
 The suitability analysis is comprised of a efficiency part, which is more aligned with QC, and a robustness part, which is more aligned with QEC. However, a more detailed explanation can be found in the report.
 
+After the necessary metrics are extracted in the analysis, they are combined into a suitability score in the evaluation.
+
 ## Design Principles
 
 In everything I did, I tried to honor two principles, to make the framework
@@ -64,8 +66,113 @@ I also added several benchmarks, that empirically validate aspects of this frame
 - a comparison of different methods to truncate the fault enumeration within the SAA (*Truncation Comparison*)
 - the validity of my framework End-to-End (*End to End*)
 
+# Usage
 
-## AI Transparency
+In the following there is an example usage of the framework for different example circuits for the Steane code and different hardware configurations which are found in the [data directory](data/). I will probably make short CLI script available in the future. The following example scripts need to be run from the repository root.
+
+(Non-deterministic) State-Preparation Circuits: 
+```python
+import stim
+from src.analysis.analyzer import CircuitAnalyzer
+from src.circuits.circuit import QECCircuit
+from src.evaluation.evaluator import CircuitEvaluator
+from src.models.hardware.superconducting_qubits import SuperconductingQubitsModel
+
+# 1.) pick a state-preparation circuit and extract or collect the necessary meta-data
+code_dir = "data/circuits/steane-code"
+logicals = [stim.PauliString(s) for s in open(f"{code_dir}/logicals.txt").read().split()]
+k = len(logicals) // 2
+stim_circuit = stim.Circuit.from_file(f"{code_dir}/zero_non_ft_preparation/steane-code--non-ft-zero-opt.stim")
+verification = {i: int(v) for i, v in enumerate(stim_circuit.reference_sample())} # accept a shot only if every measurement gives its noiseless value (empty for non-ft circuits, all 0 for the ft ones)
+circuit = QECCircuit(
+    circuit=stim_circuit,
+    gadget="StatePrep",
+    stabilizers=[stim.PauliString(s) for s in open(f"{code_dir}/stabilizers.txt").read().split()],
+    logical_operators=list(zip(logicals[:k], logicals[k:])),
+    quantum_state="0",
+    verification=verification
+)
+
+# 2.) pick a hardware platform and noise model
+hardware = SuperconductingQubitsModel(
+    number_of_qubits=7,
+    gate_durations={"SN": 25.0, "EN": 50.0, "MS": 500.0, "HW": 150.0},
+    topology={2: 6, 3: 1},
+    native_gates={"H", "CX", "M", "R"},
+)
+
+# 3.) analyze
+analysis_result = CircuitAnalyzer(hardware).analyze(circuit)
+
+# 4.) evaluate
+cost = CircuitEvaluator(hardware).evaluate(analysis_result)
+print(f"\ncost: {cost}")
+```
+
+Encoder Circuits:
+```python
+# 1.) pick a encoding circuit and extract or collect the necessary meta-data
+stabilizers = [stim.PauliString(s) for s in open(f"{code_dir}/stabilizers.txt").read().split()]
+stim_circuit = stim.Circuit.from_file(f"{code_dir}/encoding/steane-code--standard-encoding.stim")
+tableau = stim.Tableau.from_circuit(stim_circuit, ignore_reset=True)
+logical_qubits = [q for q in range(len(tableau)) if all(tableau.x_output(q).commutes(s) and tableau.z_output(q).commutes(s) for s in stabilizers)] # order of the input logical qubits in the circuit
+circuit = QECCircuit(
+    circuit=stim_circuit,
+    gadget="Encoding",
+    stabilizers=stabilizers,
+    logical_operators=[(tableau.x_output(q), tableau.z_output(q)) for q in logical_qubits],
+    logical_qubits=logical_qubits
+)
+
+# 2.) pick a hardware platform and noise model
+hardware = SuperconductingQubitsModel(
+    number_of_qubits=7,
+    gate_durations={"SN": 25.0, "EN": 50.0, "MS": 500.0, "HW": 150.0},
+    topology={2: 6, 3: 1},
+    native_gates={"H", "CX", "M", "R"},
+)
+
+# 3.) analyze
+analysis_result = CircuitAnalyzer(hardware).analyze(circuit)
+
+# 4.) evaluate
+cost = CircuitEvaluator(hardware).evaluate(analysis_result)
+print(f"\ncost: {cost}")
+```
+
+Syndrome Extraction Circuits:
+```python
+
+# 1.) pick a syndrome extraction circuit and extract or collect the necessary meta-data
+n = len(stabilizers[0])
+stim_circuit = stim.Circuit.from_file(f"{code_dir}/syndrome_extraction/steane-code--alphasyndrome-schedule-bp-osd-on-the-4-8-8-lattice.stim")
+inverse = stim.Tableau.from_circuit(stim_circuit, ignore_reset=True, ignore_measurement=True).inverse()
+measured = [inverse.x_output(t.value) if gate.name == "MX" else inverse.z_output(t.value) for gate in stim_circuit if stim.gate_data(gate.name).produces_measurements for t in gate.targets_copy()]
+circuit = QECCircuit(
+    circuit=stim_circuit,
+    gadget="Syndrome",
+    stabilizers=[p.sign * p[:n] for p in measured],
+    logical_operators=list(zip(logicals[:k], logicals[k:])),
+    syndrome_measurements=list(range(len(measured))) # measurement i extracts stabilizers[i]
+)
+
+# 2.) pick a hardware platform and noise model
+hardware = SuperconductingQubitsModel(
+    number_of_qubits=stim_circuit.num_qubits,
+    gate_durations={"SN": 25.0, "EN": 50.0, "MS": 500.0, "HW": 150.0},
+    topology={4: stim_circuit.num_qubits},
+    native_gates={"H", "CX", "M", "R"},
+)
+
+# 3.) analyze
+analysis_result = CircuitAnalyzer(hardware).analyze(circuit)
+
+# 4.) evaluate
+cost = CircuitEvaluator(hardware).evaluate(analysis_result)
+print(f"\ncost: {cost}")
+```
+
+# AI Transparency
 I used AI agents to set up the development environment (uv, CI workflows, license etc.), as well as to manage the third-party compilers ([MQT QMAP](https://github.com/munich-quantum-toolkit/qmap), [MQT IonShuttler](https://github.com/munich-quantum-toolkit/ionshuttler), [Bloqade Lanes](https://github.com/QuEraComputing/bloqade-lanes), [Qiskit SABRE](https://github.com/Qiskit/qiskit)) and decoders ([LDPC](https://github.com/quantumgizmos/ldpc), [Tesseract](https://github.com/quantumlib/tesseract-decoder)), and [Stim's](https://github.com/quantumlib/stim) handling of DEMs in my validation benchmarks, primarily to setup, parameterize and handle the library data structures and extract the relevant metrics that I needed for my further processing (NOT ideation or methodology in the usage of these libraries). 
 I also generated IO helpers (yaml, csv, matplotlib) and (for now) tests.
 Consequently, the generated code is primarily restricted to passages in benchmark helpers such as [compiler setup](benchmarks/_common_reference/architecture_preparation.py), [compiler-data extraction](benchmarks/_common_reference/compilation.py), and [DEM setup](benchmarks/_common_reference/ft_dem_analysis.py); IO helpers for [plotting](benchmarks/_common_reference/plotting.py); and the [decoder setup](src/analysis/quality/_decoder.py).
