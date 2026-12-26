@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+title: "Automated Hardware-Aware Analysis and Evaluation of Quantum Error-Correction Circuits"
+type: software
+authors:
+  - family-names: "Bichmann"
+    given-names: "Maxie"
+repository-code: "https://github.com/MaxieHelenBichmann/arQECt"
+url: "https://github.com/MaxieHelenBichmann/arQECt"
+version: 0.1.0
+date-released: "2026-12-26"
+license: MIT
+abstract: >-
+  Hardware-aware analysis and evaluation framework for quantum error-correction
+  gadgets (encoding, logical-state preparation and syndrome extraction circuits)
+  on trapped-ion, neutral-atom and superconducting-qubit platforms.
+keywords:
+  - quantum error correction
+  - quantum compilation
+  - hardware-aware evaluation
+  - fault tolerance
+  - trapped ions
+  - neutral atoms
+  - superconducting qubits
+preferred-citation:
+  type: unpublished
+  title: "Automated Hardware-Aware Analysis and Evaluation of Quantum Error-Correction Circuits"
+  authors:
+    - family-names: "Bichmann"
+      given-names: "Maxie"
+  year: 2026
+  url: "https://github.com/MaxieHelenBichmann/arQECt"
