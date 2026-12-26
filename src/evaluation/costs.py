@@ -14,12 +14,11 @@ K_FAULT_DISTANCE = 1.0  # no failure found: orders of magnitude credited on the 
 
 def _cost_efficiency(metrics: dict[str, Any], nr_qubits: int) -> float:  # assume all qubits interact, >0 2q-gates
     depth = metrics["capacity_constrained_depth_bound"]  # executable depth (layers)
-    o_native = metrics["estimated_nr_gates_post_transpilation"] / metrics["nr_gates"]  # transpilation overhead, >= 1
     nr_2q_gates = metrics["nr_gates"] * metrics["share_2q_gates"]
     o_route = (
         1 + metrics["partner_switches_per_qubit"] * nr_qubits / nr_2q_gates
     )  # routing overhead (partner switches per 2q gate), >= 1
-    return math.log10(depth) + math.log10(o_native) + math.log10(o_route)
+    return math.log10(depth) + math.log10(o_route)
 
 
 def _cost_sp(metrics: dict[str, Any]) -> float:
