@@ -126,7 +126,11 @@ def collect(
                 # relevant values = aggregated number of each event and detail
                 compiled = {name: len(locations) for name, locations in vars(events).items()}
                 compiled.update(
-                    {name: sum(value.values()) if isinstance(value, dict) else value for name, value in details.items()}
+                    {
+                        name: sum(value.values()) if isinstance(value, dict) else value
+                        for name, value in details.items()
+                        if not isinstance(value, list)  # e.g. the compiled trace: no scalar, not needed here
+                    }
                 )
 
                 save_raw_results(raw_file, metadata, metrics, compiled)

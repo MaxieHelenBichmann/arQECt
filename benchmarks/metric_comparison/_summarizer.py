@@ -8,6 +8,7 @@ Paired by comparable task (same task on the same quantum error-correction code),
 """
 
 import csv
+import sys
 import warnings
 from typing import Any
 from collections import defaultdict
@@ -71,6 +72,9 @@ HYPOTHESES = {
 }
 
 
+NON_SCALAR = {"trace"}  # compiled details that are no numbers (not saved anymore, but in older raw results)
+
+
 def summarize(results_dir: Path) -> None:
     """Per config / compiler and per platform / compiler (configs with equal weight): C, P, decisiveness and regret of every metric,
     read from the raw results."""
@@ -78,6 +82,7 @@ def summarize(results_dir: Path) -> None:
     setups: defaultdict[tuple, dict] = defaultdict(
         dict
     )  # (platform, config, compiler) -> circuit -> {group, family, structural metrics, compiled values, targets}
+    csv.field_size_limit(sys.maxsize)  # older raw results contain the (long) compiled trace
     for file in sorted((results_dir / "raw").glob("*/*.csv")):
         with file.open(newline="") as f:
             rows = list(csv.DictReader(f))
@@ -87,7 +92,11 @@ def summarize(results_dir: Path) -> None:
             "family": rows[0]["group"].split("/")[0],
             "num_qubits": int(rows[0]["num_qubits"]),
             "N_2q": int(rows[0]["N_2q"]),
-            **{row["metric"]: None if row["value"] == "" else float(row["value"]) for row in rows},
+            **{
+                row["metric"]: None if row["value"] == "" else float(row["value"])
+                for row in rows
+                if row["metric"] not in NON_SCALAR
+            },
         }
         for target, values in TARGETS.items():
             if platform in values and all(value in circuit for value in values[platform]):
