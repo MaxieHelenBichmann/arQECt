@@ -1,4 +1,4 @@
-# Automated Hardware-Aware Analysis and Evaluation of Quantum Error-Correction Circuits
+# Hardware-Aware Analysis and Evaluation of Quantum Error-Correction Circuits
 
 Self-contained sandbox repository for my Interdisciplinary Project in an Application Subject.
 
